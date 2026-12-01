@@ -5549,11 +5549,26 @@ HTML_PAGE = """<!DOCTYPE html>
             </div>
             <div class="tracker-filter-item">
               <label>🔍 Tìm Kiếm (Mã HS, Lỗi):</label>
-              <input type="text" id="tracker-search-input" class="tracker-input" placeholder="Nhập mã hồ sơ hoặc từ khóa lỗi..." oninput="applyTrackerFilters()">
+              <div style="position:relative; display:flex; align-items:center;">
+                <input type="search" id="tracker-search-input" name="tracker_search_query_no_autofill" class="tracker-input" placeholder="Nhập mã hồ sơ hoặc từ khóa lỗi..." autocomplete="one-time-code" data-lpignore="true" data-form-type="other" readonly onfocus="this.removeAttribute('readonly');" onmousedown="this.removeAttribute('readonly');" oninput="applyTrackerFilters()" onchange="applyTrackerFilters()" style="padding-right:26px;">
+                <button type="button" onclick="clearTrackerSearch()" style="position:absolute; right:8px; background:none; border:none; color:#94a3b8; cursor:pointer; font-size:14px; padding:2px; line-height:1;" title="Xóa tìm kiếm">✕</button>
+              </div>
             </div>
           </div>
         </div>
 
+        <!-- THANH THU GỌN / MỞ RỘNG THỐNG KÊ -->
+        <div id="tracker-summary-toggle-bar" onclick="toggleTrackerSummary()" style="display:flex; align-items:center; justify-content:space-between; gap:12px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; padding:10px 14px; margin-bottom:14px; cursor:pointer; user-select:none; transition:background 0.15s;" onmouseover="this.style.background='#f1f5f9'" onmouseout="this.style.background='#f8fafc'" title="Nhấp để mở rộng hoặc thu gọn phần thống kê tổng quan">
+          <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; font-size:0.85rem; color:#1e293b; font-weight:700;">
+            <span>📊 Thống Kê Tổng Quan &amp; Xếp Hạng Khoa / Nhóm Lỗi</span>
+            <span id="tracker-mini-summary" style="font-weight:500; font-size:0.8rem; color:#475569;"></span>
+          </div>
+          <button type="button" id="btn-toggle-tracker-summary" style="background:#eff6ff; color:#1d4ed8; border:1px solid #bfdbfe; border-radius:6px; padding:5px 12px; font-size:0.78rem; font-weight:600; cursor:pointer; display:flex; align-items:center; gap:5px; white-space:nowrap;">
+            <span id="tracker-summary-arrow">▼</span> <span id="tracker-summary-btn-text">Mở rộng thống kê</span>
+          </button>
+        </div>
+
+        <div id="tracker-summary-collapse-body" style="display:none; margin-bottom:16px;">
         <!-- 6 THẺ THỐNG KÊ TỔNG QUAN -->
         <div class="tracker-stats-grid">
           <div class="stat-card c-total">
@@ -5613,9 +5628,10 @@ HTML_PAGE = """<!DOCTYPE html>
             </div>
           </div>
         </div>
+        </div>
 
         <!-- BẢNG CHI TIẾT HỒ SƠ LỖI -->
-        <div class="tracker-card" style="margin-top:20px;">
+        <div class="tracker-card" style="margin-top:0;">
           <div class="tracker-header-box" style="margin-bottom:12px; padding-bottom:10px;">
             <div class="tracker-title-box">
               <h2>📋 Danh Sách Chi Tiết Các Bản Ghi Lỗi</h2>
@@ -8277,6 +8293,18 @@ function handleRequest(e) {
     async function initErrorTracker() {
       if (trackerInitialized) return;
       trackerInitialized = true;
+      // Đảm bảo ô tìm kiếm luôn trống mặc định, chống trình duyệt tự điền (autofill) URL
+      const clearAutofillSearch = () => {
+        const sInp = document.getElementById('tracker-search-input');
+        if (sInp && sInp.value && (sInp.value.includes('http') || sInp.value.includes('docs.google.com'))) {
+          sInp.value = '';
+          if (typeof applyTrackerFilters === 'function') applyTrackerFilters();
+        }
+      };
+      const sInpInit = document.getElementById('tracker-search-input');
+      if (sInpInit) sInpInit.value = '';
+      setTimeout(clearAutofillSearch, 300);
+      setTimeout(clearAutofillSearch, 1000);
       // Dọn sạch mọi cache trạng thái cũ trong LocalStorage để luôn đọc chuẩn từ Google Sheet
       try {
         Object.keys(localStorage).forEach(k => {
@@ -8335,6 +8363,10 @@ function handleRequest(e) {
       const sheet = select.value;
       if (!sheet) return;
       currentTrackerSheet = sheet;
+      const searchInput = document.getElementById('tracker-search-input');
+      if (searchInput && (searchInput.value.includes('http') || searchInput.value.includes('docs.google.com'))) {
+        searchInput.value = '';
+      }
       await loadTrackerSheetData(sheet);
     }
 
@@ -8388,13 +8420,28 @@ function handleRequest(e) {
       }
     }
 
+    function clearTrackerSearch() {
+      const el = document.getElementById('tracker-search-input');
+      if (el) {
+        el.value = '';
+        applyTrackerFilters();
+      }
+    }
+
     function applyTrackerFilters() {
       const kVal = document.getElementById('tracker-khoa-select').value;
       const pVal = document.getElementById('tracker-phong-select').value;
       const xVal = document.getElementById('tracker-xml-select').value;
       const statusSelect = document.getElementById('tracker-status-select');
       const statusVal = statusSelect ? statusSelect.value : 'ALL';
-      const search = document.getElementById('tracker-search-input').value.trim().toLowerCase();
+      const searchInput = document.getElementById('tracker-search-input');
+      let search = searchInput ? searchInput.value.trim().toLowerCase() : '';
+
+      // Tự động xóa và bỏ qua nếu trình duyệt autofill hoặc người dùng dán nhầm đường dẫn web vào ô tìm kiếm
+      if (search.startsWith('http://') || search.startsWith('https://') || search.includes('docs.google.com')) {
+        if (searchInput) searchInput.value = '';
+        search = '';
+      }
 
       let filtered = trackerAllRecords.filter(r => {
         if (kVal !== 'ALL' && r.khoa !== kVal) return false;
@@ -8415,6 +8462,17 @@ function handleRequest(e) {
       trackerFilteredRecords = filtered;
       renderTrackerStats(filtered);
       renderTrackerTable(filtered);
+    }
+
+    function toggleTrackerSummary() {
+      const body = document.getElementById('tracker-summary-collapse-body');
+      const arrow = document.getElementById('tracker-summary-arrow');
+      const txt = document.getElementById('tracker-summary-btn-text');
+      if (!body) return;
+      const isHidden = body.style.display === 'none';
+      body.style.display = isHidden ? 'block' : 'none';
+      if (arrow) arrow.textContent = isHidden ? '▲' : '▼';
+      if (txt) txt.textContent = isHidden ? 'Thu gọn thống kê' : 'Mở rộng thống kê';
     }
 
     function renderTrackerStats(records) {
@@ -8442,6 +8500,11 @@ function handleRequest(e) {
         if (r.xml) xmlCounts[r.xml] = (xmlCounts[r.xml] || 0) + 1;
       });
       const sortedXml = Object.entries(xmlCounts).sort((a,b) => b[1] - a[1]);
+      const miniSum = document.getElementById('tracker-mini-summary');
+      if (miniSum) {
+        const topXmlStr = sortedXml.length > 0 ? ` | XML nhiều nhất: ${sortedXml[0][0]}` : '';
+        miniSum.textContent = `(${totalErrors.toLocaleString()} lỗi | ${uniqueHs.toLocaleString()} HS | ${totalOk.toLocaleString()} đã xử lý | ${khoaSet.size} khoa${topXmlStr})`;
+      }
       if (sortedXml.length > 0) {
         const top = sortedXml[0];
         const pct = totalErrors > 0 ? Math.round((top[1] / totalErrors) * 100) : 0;
