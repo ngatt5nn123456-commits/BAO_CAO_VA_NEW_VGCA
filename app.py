@@ -4608,17 +4608,21 @@ HTML_PAGE = """<!DOCTYPE html>
       <div class="sidebar-search-box">
         <div class="search-input-wrapper">
           <span class="search-icon" onclick="doManualTreeSearch()" title="Nhấn để tìm kiếm tác vụ">🔍</span>
-          <input type="text" id="menu-search-input" 
+          <input type="search" id="menu-search-input" 
                  name="prevent_autofill_tree_search"
-                 autocomplete="new-password"
+                 autocomplete="one-time-code"
                  autocorrect="off"
                  autocapitalize="off"
                  spellcheck="false"
                  data-lpignore="true"
                  data-form-type="other"
+                 readonly
+                 onfocus="this.removeAttribute('readonly');"
+                 onmousedown="this.removeAttribute('readonly');"
                  placeholder="Tìm kiếm tác vụ (nhấn Enter)..." 
                  onkeydown="if(event.key==='Enter'){event.preventDefault(); doManualTreeSearch();} else if(event.key==='Escape'){clearTreeSearch();}"
-                 oninput="handleTreeSearchInput(this)">
+                 oninput="handleTreeSearchInput(this)"
+                 onchange="handleTreeSearchInput(this)">
           <button type="button" id="clear-search-btn" onclick="clearTreeSearch()" style="display:none;" title="Xóa tìm kiếm">✕</button>
         </div>
         <div class="tree-actions-row">
@@ -9357,6 +9361,21 @@ function handleRequest(e) {
       return 10;
     }
 
+    function clearMenuAutofillIfUrl() {
+      try {
+        const searchInp = document.getElementById('menu-search-input');
+        if (searchInp && searchInp.value) {
+          const v = searchInp.value.trim().toLowerCase();
+          if (v.startsWith('http://') || v.startsWith('https://') || v.includes('docs.google') || v.includes('spreadsheets/d/')) {
+            searchInp.value = '';
+            const clearBtn = document.getElementById('clear-search-btn');
+            if (clearBtn) clearBtn.style.display = 'none';
+            filterSidebarTree('');
+          }
+        }
+      } catch (_) {}
+    }
+
     function initPageRouter() {
       try {
         const searchInp = document.getElementById('menu-search-input');
@@ -9366,6 +9385,10 @@ function handleRequest(e) {
           if (clearBtn) clearBtn.style.display = 'none';
           filterSidebarTree('');
         }
+        setTimeout(clearMenuAutofillIfUrl, 200);
+        setTimeout(clearMenuAutofillIfUrl, 700);
+        setTimeout(clearMenuAutofillIfUrl, 1500);
+        setTimeout(clearMenuAutofillIfUrl, 3000);
       } catch (e) {}
       try { updateAuthUI(); } catch (e) {}
       try { initFixedMDInsightUI(); } catch (e) {}
@@ -11696,7 +11719,7 @@ ORDER BY t.ord;`;
       const rows = NETWORK_VLAN_DATA.map(r => [
         r.stt, r.vlan, r.name, r.groupLabel, r.subnet, r.gateway, r.mask, r.range
       ]);
-      const csv = '\uFEFF' + [headers, ...rows].map(row => row.map(c => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n');
+      const csv = '\uFEFF' + [headers, ...rows].map(row => row.map(c => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\\n');
       const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
