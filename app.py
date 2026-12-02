@@ -4766,9 +4766,16 @@ HTML_PAGE = """<!DOCTYPE html>
               <span class="folder-icon">📂</span>
               <span class="folder-title">TIỆN ÍCH & DANH BẠ NỘI BỘ</span>
             </div>
-            <span class="folder-badge badge-danhba" style="background:#0284c7; color:#fff; font-size:0.7rem; padding:2px 8px; border-radius:10px;">1 tác vụ</span>
+            <span class="folder-badge badge-danhba" style="background:#0284c7; color:#fff; font-size:0.7rem; padding:2px 8px; border-radius:10px;">2 tác vụ</span>
           </div>
           <ul class="tree-children-list sidebar-menu">
+            <li data-task="16" onclick="switchTask(16)" class="tree-child-item">
+              <div class="nav-icon">🌐</div>
+              <div class="nav-text">
+                <span class="nav-title">Tra Cứu Mạng Nội Bộ</span>
+                <span class="nav-desc">30 dải VLAN • IP Subnet &amp; Gateway</span>
+              </div>
+            </li>
             <li data-task="15" onclick="switchTask(15)" class="tree-child-item">
               <div class="nav-icon">📱</div>
               <div class="nav-text">
@@ -6289,6 +6296,108 @@ HTML_PAGE = """<!DOCTYPE html>
         </div>
       </div>
 
+      <!-- ==========================================
+           TÁC VỤ 16: TRA CỨU THÔNG TIN MẠNG NỘI BỘ (30 VLAN)
+           ========================================== -->
+      <div id="page-task-16" class="page">
+        <div class="tracker-card" style="margin-bottom:16px;">
+          <div class="tracker-header-box" style="margin-bottom:14px;">
+            <div class="tracker-title-box">
+              <h2>🌐 Tra Cứu Thông Tin Mạng Nội Bộ (Phụ Lục III — 30 Dải VLAN)</h2>
+              <p>Quy hoạch dải địa chỉ IP (Subnet), VLAN ID và Cổng mặc định (Default Gateway) tại Bệnh viện Đa khoa Bắc Ninh số 2</p>
+            </div>
+            <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+              <button type="button" class="btn btn-secondary" onclick="exportNetworkCsv()" style="padding:8px 14px; font-size:0.84rem;" title="Tải bảng quy hoạch mạng ra file CSV/Excel">
+                📥 Xuất Bảng CSV
+              </button>
+            </div>
+          </div>
+
+          <!-- 4 THẺ THỐNG KÊ MẠNG -->
+          <div class="tracker-stats-grid" style="grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); margin-bottom:14px;">
+            <div class="stat-card c-unique">
+              <div class="stat-card-title">🌐 Tổng Số VLAN</div>
+              <div class="stat-card-value" id="net-stat-total">30</div>
+              <div class="stat-card-sub">Phân vùng quy hoạch</div>
+            </div>
+            <div class="stat-card c-khoa">
+              <div class="stat-card-title">🏢 Khu Tòa Nhà (C/A/B)</div>
+              <div class="stat-card-value" id="net-stat-building">26</div>
+              <div class="stat-card-sub">Dải /24 (254 IP khả dụng)</div>
+            </div>
+            <div class="stat-card c-total">
+              <div class="stat-card-title">🛡️ Hạ Tầng (Mgmt / DMZ)</div>
+              <div class="stat-card-value" id="net-stat-infra">3</div>
+              <div class="stat-card-sub">VLAN 88, 89, 120</div>
+            </div>
+            <div class="stat-card c-ok">
+              <div class="stat-card-title">📶 Mạng Wifi</div>
+              <div class="stat-card-value" id="net-stat-wifi">1</div>
+              <div class="stat-card-sub">VLAN 666 • /23 (510 IP)</div>
+            </div>
+          </div>
+
+          <!-- THANH TÌM KIẾM & LỌC NHANH -->
+          <div class="tracker-filter-bar" style="grid-template-columns: 2fr 1fr; align-items:end;">
+            <div class="tracker-filter-item">
+              <label>🔍 Tìm Nhanh (VLAN, Tòa nhà/Tầng, hoặc nhập IP cụ thể như 192.168.18.45):</label>
+              <div style="position:relative; display:flex; align-items:center;">
+                <input type="search" id="net-search-input" class="tracker-input" placeholder="Ví dụ: C2T5, VLAN 88, 192.168.18.45, 10.10.1.20, DMZ..." autocomplete="off" oninput="filterNetworkTable()" style="padding-right:30px;">
+                <button type="button" onclick="clearNetworkSearch()" style="position:absolute; right:8px; background:none; border:none; color:#94a3b8; cursor:pointer; font-size:14px; padding:2px;" title="Xóa tìm kiếm">✕</button>
+              </div>
+            </div>
+            <div class="tracker-filter-item">
+              <label>🏢 Lọc Theo Khu Vực / Phân Nhóm:</label>
+              <select id="net-group-select" class="tracker-select" onchange="filterNetworkTable()">
+                <option value="ALL">-- Tất Cả Phân Vùng (30) --</option>
+                <option value="C2">🏢 Tòa Nhà C2 (C2T1 – C2T11)</option>
+                <option value="C3">🏢 Tòa Nhà C3 (C3T2 – C3T7)</option>
+                <option value="AB">🏥 Nhà A &amp; Nhà B (A1–A4, B2–B3)</option>
+                <option value="OTHER_BLDG">🏛️ Khu C1, C6 &amp; TTBVSKCB</option>
+                <option value="INFRA">🛡️ Quản Trị, DMZ &amp; Wifi</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- BANNER NHẬN DIỆN IP CỤ THỂ -->
+          <div id="net-ip-match-banner" style="display:none; margin-top:12px; padding:12px 16px; border-radius:10px; background:#eff6ff; border:1px solid #93c5fd; color:#1e3a8a; font-size:0.88rem;"></div>
+        </div>
+
+        <!-- BẢNG CHI TIẾT 30 VLAN -->
+        <div class="tracker-card">
+          <div class="tracker-header-box" style="margin-bottom:12px; padding-bottom:10px;">
+            <div class="tracker-title-box">
+              <h2>📋 Bảng Quy Hoạch Dải Địa Chỉ IP &amp; VLAN Chi Tiết</h2>
+              <p id="net-table-summary">Hiển thị 30 / 30 phân vùng mạng</p>
+            </div>
+            <div style="display:flex; gap:6px; flex-wrap:wrap;" id="net-quick-group-chips">
+              <button type="button" class="btn btn-secondary" onclick="setNetGroup('ALL')" style="padding:4px 10px; font-size:0.78rem;">Tất cả (30)</button>
+              <button type="button" class="btn btn-secondary" onclick="setNetGroup('C2')" style="padding:4px 10px; font-size:0.78rem;">Nhà C2 (11)</button>
+              <button type="button" class="btn btn-secondary" onclick="setNetGroup('C3')" style="padding:4px 10px; font-size:0.78rem;">Nhà C3 (6)</button>
+              <button type="button" class="btn btn-secondary" onclick="setNetGroup('AB')" style="padding:4px 10px; font-size:0.78rem;">Nhà A &amp; B (6)</button>
+              <button type="button" class="btn btn-secondary" onclick="setNetGroup('INFRA')" style="padding:4px 10px; font-size:0.78rem;">Mgmt / DMZ / Wifi (4)</button>
+            </div>
+          </div>
+
+          <div class="tracker-table-wrap" style="max-height:580px;">
+            <table class="tracker-table" id="network-vlan-table">
+              <thead>
+                <tr>
+                  <th style="width:55px; text-align:center;">STT</th>
+                  <th style="width:95px; text-align:center;">VLAN ID</th>
+                  <th style="width:190px;">Tên Phân Vùng / Tòa Nhà</th>
+                  <th style="width:140px;">Khu Vực</th>
+                  <th style="width:185px;">Dải Mạng (Subnet)</th>
+                  <th style="width:165px;">Cổng Mặc Định (Gateway)</th>
+                  <th style="width:140px;">Subnet Mask</th>
+                  <th>Dải IP Khả Dụng</th>
+                </tr>
+              </thead>
+              <tbody id="network-vlan-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
 
           </div>
   </div>
@@ -6674,6 +6783,7 @@ function handleRequest(e) {
       12: { badge: 'THỐNG KÊ LỖI THÁNG', title: '📈 Thống Kê Lỗi XML BHYT Theo Tháng ─ Tần Suất & Hồ Sơ Gần Nhất' },
       13: { badge: 'CHECK KHOA PHÒNG BHYT', title: '⚡ Câu Lệnh Check Khoa, Phòng Bảo Hiểm ─ Tự Động Thêm Dấu Phẩy & Điền Mảng Hồ Sơ SQL' },
       15: { badge: 'DANH BẠ', title: '📱 Tra Cứu Danh Bạ Nhân Viên ─ Danh bạ 47 Khoa/Phòng & 1.020 Cán bộ' },
+      16: { badge: 'MẠNG NỘI BỘ', title: '🌐 Tra Cứu Thông Tin Mạng Nội Bộ ─ Bảng Quy Hoạch 30 Dải IP & VLAN Chi Tiết' },
     };
 
     const UNLOCK_PASSWORD = "8889";
@@ -6939,6 +7049,8 @@ function handleRequest(e) {
           initCheckKhoaPhongSql();
         } else if (taskId === 15 && typeof initDanhBaModule === 'function') {
           initDanhBaModule();
+        } else if (taskId === 16 && typeof initNetworkLookupModule === 'function') {
+          initNetworkLookupModule();
         }
       } catch (err) {
         console.error('Lỗi khởi tạo module task ' + taskId, err);
@@ -11400,6 +11512,201 @@ ORDER BY t.ord;`;
       }
     }
 
+
+    /* ============================================================
+       TRA CỨU THÔNG TIN MẠNG NỘI BỘ (PHỤ LỤC III - 30 VLAN)
+       ============================================================ */
+    const NETWORK_VLAN_DATA = [
+      { stt: 1,  vlan: '03',  name: 'C2T11',        group: 'C2',         groupLabel: 'Nhà C2',          subnet: '192.168.3.0/24',  gateway: '192.168.3.1',   mask: '255.255.255.0', range: '192.168.3.2 – 192.168.3.254' },
+      { stt: 2,  vlan: '05',  name: 'C2T2',         group: 'C2',         groupLabel: 'Nhà C2',          subnet: '192.168.5.0/24',  gateway: '192.168.5.1',   mask: '255.255.255.0', range: '192.168.5.2 – 192.168.5.254' },
+      { stt: 3,  vlan: '06',  name: 'C2T6',         group: 'C2',         groupLabel: 'Nhà C2',          subnet: '192.168.6.0/24',  gateway: '192.168.6.1',   mask: '255.255.255.0', range: '192.168.6.2 – 192.168.6.254' },
+      { stt: 4,  vlan: '07',  name: 'C2T3',         group: 'C2',         groupLabel: 'Nhà C2',          subnet: '192.168.7.0/24',  gateway: '192.168.7.1',   mask: '255.255.255.0', range: '192.168.7.2 – 192.168.7.254' },
+      { stt: 5,  vlan: '08',  name: 'C1 (T1-to-T4)',group: 'OTHER_BLDG', groupLabel: 'Khu C1/C6/TTBV',  subnet: '192.168.8.0/24',  gateway: '192.168.8.1',   mask: '255.255.255.0', range: '192.168.8.2 – 192.168.8.254' },
+      { stt: 6,  vlan: '09',  name: 'C3T2',         group: 'C3',         groupLabel: 'Nhà C3',          subnet: '192.168.9.0/24',  gateway: '192.168.9.1',   mask: '255.255.255.0', range: '192.168.9.2 – 192.168.9.254' },
+      { stt: 7,  vlan: '10',  name: 'C2T5',         group: 'C2',         groupLabel: 'Nhà C2',          subnet: '192.168.10.0/24', gateway: '192.168.10.1',  mask: '255.255.255.0', range: '192.168.10.2 – 192.168.10.254' },
+      { stt: 8,  vlan: '11',  name: 'C2T1',         group: 'C2',         groupLabel: 'Nhà C2',          subnet: '192.168.11.0/24', gateway: '192.168.11.1',  mask: '255.255.255.0', range: '192.168.11.2 – 192.168.11.254' },
+      { stt: 9,  vlan: '12',  name: 'A1',           group: 'AB',         groupLabel: 'Nhà A & B',       subnet: '192.168.12.0/24', gateway: '192.168.12.1',  mask: '255.255.255.0', range: '192.168.12.2 – 192.168.12.254' },
+      { stt: 10, vlan: '13',  name: 'C2T8',         group: 'C2',         groupLabel: 'Nhà C2',          subnet: '192.168.13.0/24', gateway: '192.168.13.1',  mask: '255.255.255.0', range: '192.168.13.2 – 192.168.13.254' },
+      { stt: 11, vlan: '14',  name: 'C2T9',         group: 'C2',         groupLabel: 'Nhà C2',          subnet: '192.168.14.0/24', gateway: '192.168.14.1',  mask: '255.255.255.0', range: '192.168.14.2 – 192.168.14.254' },
+      { stt: 12, vlan: '15',  name: 'C2T10',        group: 'C2',         groupLabel: 'Nhà C2',          subnet: '192.168.15.0/24', gateway: '192.168.15.1',  mask: '255.255.255.0', range: '192.168.15.2 – 192.168.15.254' },
+      { stt: 13, vlan: '17',  name: 'TTBVSKCB',     group: 'OTHER_BLDG', groupLabel: 'Khu C1/C6/TTBV',  subnet: '192.168.17.0/24', gateway: '192.168.17.1',  mask: '255.255.255.0', range: '192.168.17.2 – 192.168.17.254' },
+      { stt: 14, vlan: '18',  name: 'C2T4',         group: 'C2',         groupLabel: 'Nhà C2',          subnet: '192.168.18.0/24', gateway: '192.168.18.1',  mask: '255.255.255.0', range: '192.168.18.2 – 192.168.18.254' },
+      { stt: 15, vlan: '19',  name: 'C3T3',         group: 'C3',         groupLabel: 'Nhà C3',          subnet: '192.168.19.0/24', gateway: '192.168.19.1',  mask: '255.255.255.0', range: '192.168.19.2 – 192.168.19.254' },
+      { stt: 16, vlan: '20',  name: 'C3T4',         group: 'C3',         groupLabel: 'Nhà C3',          subnet: '192.168.20.0/24', gateway: '192.168.20.1',  mask: '255.255.255.0', range: '192.168.20.2 – 192.168.20.254' },
+      { stt: 17, vlan: '21',  name: 'C3T5',         group: 'C3',         groupLabel: 'Nhà C3',          subnet: '192.168.21.0/24', gateway: '192.168.21.1',  mask: '255.255.255.0', range: '192.168.21.2 – 192.168.21.254' },
+      { stt: 18, vlan: '22',  name: 'C3T6',         group: 'C3',         groupLabel: 'Nhà C3',          subnet: '192.168.22.0/24', gateway: '192.168.22.1',  mask: '255.255.255.0', range: '192.168.22.2 – 192.168.22.254' },
+      { stt: 19, vlan: '23',  name: 'C3T7',         group: 'C3',         groupLabel: 'Nhà C3',          subnet: '192.168.23.0/24', gateway: '192.168.23.1',  mask: '255.255.255.0', range: '192.168.23.2 – 192.168.23.254' },
+      { stt: 20, vlan: '24',  name: 'C6',           group: 'OTHER_BLDG', groupLabel: 'Khu C1/C6/TTBV',  subnet: '192.168.24.0/24', gateway: '192.168.24.1',  mask: '255.255.255.0', range: '192.168.24.2 – 192.168.24.254' },
+      { stt: 21, vlan: '27',  name: 'A2',           group: 'AB',         groupLabel: 'Nhà A & B',       subnet: '192.168.27.0/24', gateway: '192.168.27.1',  mask: '255.255.255.0', range: '192.168.27.2 – 192.168.27.254' },
+      { stt: 22, vlan: '28',  name: 'A3',           group: 'AB',         groupLabel: 'Nhà A & B',       subnet: '192.168.28.0/24', gateway: '192.168.28.1',  mask: '255.255.255.0', range: '192.168.28.2 – 192.168.28.254' },
+      { stt: 23, vlan: '29',  name: 'A4',           group: 'AB',         groupLabel: 'Nhà A & B',       subnet: '192.168.29.0/24', gateway: '192.168.29.1',  mask: '255.255.255.0', range: '192.168.29.2 – 192.168.29.254' },
+      { stt: 24, vlan: '30',  name: 'B2',           group: 'AB',         groupLabel: 'Nhà A & B',       subnet: '192.168.30.0/24', gateway: '192.168.30.1',  mask: '255.255.255.0', range: '192.168.30.2 – 192.168.30.254' },
+      { stt: 25, vlan: '31',  name: 'B3',           group: 'AB',         groupLabel: 'Nhà A & B',       subnet: '192.168.31.0/24', gateway: '192.168.31.1',  mask: '255.255.255.0', range: '192.168.31.2 – 192.168.31.254' },
+      { stt: 26, vlan: '32',  name: 'C2T7',         group: 'C2',         groupLabel: 'Nhà C2',          subnet: '192.168.32.0/24', gateway: '192.168.32.1',  mask: '255.255.255.0', range: '192.168.32.2 – 192.168.32.254' },
+      { stt: 27, vlan: '88',  name: 'Mgmt',         group: 'INFRA',      groupLabel: 'Hạ tầng / Quản trị', subnet: '192.168.88.0/24', gateway: '192.168.88.254', mask: '255.255.255.0', range: '192.168.88.1 – 192.168.88.253' },
+      { stt: 28, vlan: '89',  name: 'DMZ2',         group: 'INFRA',      groupLabel: 'Hạ tầng / DMZ',      subnet: '192.168.89.0/24', gateway: '192.168.89.1',  mask: '255.255.255.0', range: '192.168.89.2 – 192.168.89.254' },
+      { stt: 29, vlan: '120', name: 'DMZ1',         group: 'INFRA',      groupLabel: 'Hạ tầng / DMZ',      subnet: '192.168.0.0/24',  gateway: '192.168.0.1',   mask: '255.255.255.0', range: '192.168.0.2 – 192.168.0.254' },
+      { stt: 30, vlan: '666', name: 'Wifi',         group: 'INFRA',      groupLabel: 'Mạng Wifi',          subnet: '10.10.0.0/23',    gateway: '10.10.0.1',     mask: '255.255.254.0', range: '10.10.0.2 – 10.10.1.254' }
+    ];
+
+    let networkLookupInitialized = false;
+    function initNetworkLookupModule() {
+      if (networkLookupInitialized) return;
+      networkLookupInitialized = true;
+      filterNetworkTable();
+    }
+
+    function parseIpToInt(ipStr) {
+      const m = String(ipStr || '').trim().match(/^(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})$/);
+      if (!m) return null;
+      const parts = [parseInt(m[1], 10), parseInt(m[2], 10), parseInt(m[3], 10), parseInt(m[4], 10)];
+      if (parts.some(p => p < 0 || p > 255)) return null;
+      return ((parts[0] << 24) >>> 0) + (parts[1] << 16) + (parts[2] << 8) + parts[3];
+    }
+
+    function ipInCidr(ipStr, cidrStr) {
+      const ipInt = parseIpToInt(ipStr);
+      if (ipInt === null) return false;
+      const [netIp, prefixStr] = String(cidrStr).split('/');
+      const netInt = parseIpToInt(netIp);
+      const prefix = parseInt(prefixStr, 10);
+      if (netInt === null || isNaN(prefix)) return false;
+      const mask = prefix === 0 ? 0 : ((0xFFFFFFFF << (32 - prefix)) >>> 0);
+      return (ipInt & mask) === (netInt & mask);
+    }
+
+    function setNetGroup(grp) {
+      const sel = document.getElementById('net-group-select');
+      if (sel) {
+        sel.value = grp;
+        filterNetworkTable();
+      }
+    }
+
+    function clearNetworkSearch() {
+      const inp = document.getElementById('net-search-input');
+      if (inp) {
+        inp.value = '';
+        filterNetworkTable();
+      }
+    }
+
+    function copyNetValue(val, label) {
+      if (!val) return;
+      navigator.clipboard.writeText(val).then(() => {
+        if (typeof showMiniToast === 'function') {
+          showMiniToast(`✅ Đã copy ${label}: ${val}`);
+        }
+      }).catch(() => {
+        prompt(`Copy ${label}:`, val);
+      });
+    }
+
+    function filterNetworkTable() {
+      const tbody = document.getElementById('network-vlan-tbody');
+      const summary = document.getElementById('net-table-summary');
+      const banner = document.getElementById('net-ip-match-banner');
+      if (!tbody) return;
+
+      const qRaw = (document.getElementById('net-search-input')?.value || '').trim();
+      const q = qRaw.toLowerCase();
+      const grp = document.getElementById('net-group-select')?.value || 'ALL';
+
+      const exactIpInt = parseIpToInt(qRaw);
+      let ipMatchedItem = null;
+      if (exactIpInt !== null) {
+        ipMatchedItem = NETWORK_VLAN_DATA.find(item => ipInCidr(qRaw, item.subnet)) || null;
+      }
+
+      if (banner) {
+        if (exactIpInt !== null && ipMatchedItem) {
+          banner.style.display = 'block';
+          banner.style.background = '#ecfdf5';
+          banner.style.borderColor = '#6ee7b7';
+          banner.style.color = '#065f46';
+          banner.innerHTML = `🎯 <b>Nhận diện IP ${qRaw}:</b> Thuộc <b>VLAN ${ipMatchedItem.vlan} — ${ipMatchedItem.name}</b> (${ipMatchedItem.groupLabel}) • Dải mạng: <code>${ipMatchedItem.subnet}</code> • Gateway: <code>${ipMatchedItem.gateway}</code> • Mask: <code>${ipMatchedItem.mask}</code>`;
+        } else if (exactIpInt !== null) {
+          banner.style.display = 'block';
+          banner.style.background = '#fffbeb';
+          banner.style.borderColor = '#fcd34d';
+          banner.style.color = '#92400e';
+          banner.innerHTML = `⚠️ Địa chỉ IP <b>${qRaw}</b> không nằm trong 30 dải VLAN nội bộ đã quy hoạch.`;
+        } else {
+          banner.style.display = 'none';
+        }
+      }
+
+      const filtered = NETWORK_VLAN_DATA.filter(item => {
+        if (grp !== 'ALL' && item.group !== grp) return false;
+        if (!q) return true;
+        if (exactIpInt !== null && ipInCidr(qRaw, item.subnet)) return true;
+        return (
+          item.vlan.toLowerCase().includes(q) ||
+          ('vlan ' + item.vlan).toLowerCase().includes(q) ||
+          item.name.toLowerCase().includes(q) ||
+          item.groupLabel.toLowerCase().includes(q) ||
+          item.subnet.toLowerCase().includes(q) ||
+          item.gateway.toLowerCase().includes(q)
+        );
+      });
+
+      if (summary) {
+        summary.textContent = `Hiển thị ${filtered.length} / ${NETWORK_VLAN_DATA.length} phân vùng mạng`;
+      }
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="8" style="text-align:center; padding:30px; color:#94a3b8;">🔍 Không tìm thấy dải VLAN hoặc IP nào khớp với điều kiện tìm kiếm.</td></tr>';
+        return;
+      }
+
+      const groupBadgeStyle = (g) => {
+        if (g === 'C2') return 'background:#dbeafe; color:#1d4ed8; border:1px solid #bfdbfe;';
+        if (g === 'C3') return 'background:#ede9fe; color:#6d28d9; border:1px solid #ddd6fe;';
+        if (g === 'AB') return 'background:#dcfce7; color:#15803d; border:1px solid #bbf7d0;';
+        if (g === 'OTHER_BLDG') return 'background:#fef3c7; color:#b45309; border:1px solid #fde68a;';
+        return 'background:#ffe4e6; color:#be123c; border:1px solid #fecdd3;';
+      };
+
+      tbody.innerHTML = filtered.map(item => `
+        <tr>
+          <td style="text-align:center; font-weight:700; color:#64748b;">${item.stt}</td>
+          <td style="text-align:center;">
+            <span style="display:inline-block; background:#0f172a; color:#f8fafc; font-family:monospace; font-weight:700; font-size:0.82rem; padding:3px 9px; border-radius:6px;">VLAN ${item.vlan}</span>
+          </td>
+          <td><b style="color:#0f172a; font-size:0.9rem;">${item.name}</b></td>
+          <td>
+            <span style="display:inline-block; padding:2px 8px; border-radius:999px; font-size:0.74rem; font-weight:600; ${groupBadgeStyle(item.group)}">${item.groupLabel}</span>
+          </td>
+          <td>
+            <code style="font-family:monospace; font-weight:700; color:#1e40af; background:#eff6ff; padding:2px 6px; border-radius:4px;">${item.subnet}</code>
+            <button type="button" class="btn-copy-hs" onclick="copyNetValue('${item.subnet}', 'Subnet')" title="Copy Subnet">📋</button>
+          </td>
+          <td>
+            <code style="font-family:monospace; font-weight:700; color:#047857; background:#ecfdf5; padding:2px 6px; border-radius:4px;">${item.gateway}</code>
+            <button type="button" class="btn-copy-hs" onclick="copyNetValue('${item.gateway}', 'Gateway')" title="Copy Gateway">📋</button>
+          </td>
+          <td style="font-family:monospace; font-size:0.82rem; color:#475569;">${item.mask}</td>
+          <td style="font-family:monospace; font-size:0.8rem; color:#334155;">${item.range}</td>
+        </tr>
+      `).join('');
+    }
+
+    function exportNetworkCsv() {
+      const headers = ['STT', 'VLAN ID', 'Ten Phan Vung / Toa Nha', 'Khu Vuc', 'Dai Mang (Subnet)', 'Gateway', 'Subnet Mask', 'Dai IP Kha Dung'];
+      const rows = NETWORK_VLAN_DATA.map(r => [
+        r.stt, r.vlan, r.name, r.groupLabel, r.subnet, r.gateway, r.mask, r.range
+      ]);
+      const csv = '\uFEFF' + [headers, ...rows].map(row => row.map(c => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'Quy_hoach_IP_VLAN_BVDK_BacNinh2.csv';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
 
     // Khởi chạy ngay lập tức chuyển hướng menu theo URL
     try { initPageRouter(); } catch (e) { console.error('Router init error:', e); }
