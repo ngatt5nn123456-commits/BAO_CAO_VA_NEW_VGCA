@@ -43,6 +43,45 @@ DEFAULT_ERROR_TRACKER_URL = "https://docs.google.com/spreadsheets/d/1VJ3_I4ehRDL
 _DM_KHOA_CACHE = {}
 _TRACKER_SHEETS_CACHE = {}
 _LOCAL_STATUS_CACHE = {}
+_LOCAL_NOTE_CACHE = {}
+
+def _get_tracker_notes_temp_file():
+    return os.path.join(tempfile.gettempdir(), "tracker_notes_cache.json")
+
+def _save_cached_tracker_note(sheet_name, row, hs, note_val, synced=False):
+    key = f"{sheet_name}__{row}__{hs}"
+    entry = {"note": note_val, "synced": bool(synced), "ts": time.time()}
+    _LOCAL_NOTE_CACHE[key] = entry
+    try:
+        fpath = _get_tracker_notes_temp_file()
+        existing = {}
+        if os.path.exists(fpath):
+            with open(fpath, "r", encoding="utf-8") as f:
+                existing = json.load(f) or {}
+        if synced and not note_val:
+            existing.pop(key, None)
+        else:
+            existing[key] = entry
+        with open(fpath, "w", encoding="utf-8") as f:
+            json.dump(existing, f, ensure_ascii=False)
+    except Exception:
+        pass
+
+def _get_cached_tracker_note(sheet_name, row, hs):
+    key = f"{sheet_name}__{row}__{hs}"
+    if key in _LOCAL_NOTE_CACHE:
+        return _LOCAL_NOTE_CACHE[key]
+    try:
+        fpath = _get_tracker_notes_temp_file()
+        if os.path.exists(fpath):
+            with open(fpath, "r", encoding="utf-8") as f:
+                existing = json.load(f) or {}
+            if key in existing:
+                _LOCAL_NOTE_CACHE[key] = existing[key]
+                return existing[key]
+    except Exception:
+        pass
+    return None
 DEFAULT_TRACKER_APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbydmlNGV_CDYGkMgRmInTi04zfjNpaP3qF1-uEVStDsyqZKxQ8xbNOpDvcsuDmT9m1N/exec"
 TRACKER_CONFIG_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tracker_config.json")
 
@@ -2864,6 +2903,31 @@ HTML_PAGE = """<!DOCTYPE html>
     }
     .btn-copy-hs:hover { background: #eff6ff; color: #2563eb; border-color: #93c5fd; }
 
+    .tracker-note-wrap { display: flex; flex-direction: column; gap: 4px; min-width: 175px; }
+    .tracker-note-input {
+      width: 100%; box-sizing: border-box; padding: 6px 8px;
+      border: 1px solid #cbd5e1; border-radius: 6px;
+      font-size: 0.8rem; font-family: inherit; color: #1e293b; background: #ffffff;
+      resize: vertical; line-height: 1.35; min-height: 32px;
+      transition: border-color 0.15s, background 0.15s, box-shadow 0.15s;
+    }
+    .tracker-note-input::placeholder { color: #94a3b8; font-style: italic; }
+    .tracker-note-input.has-note { background: #fffbeb; border-color: #fcd34d; color: #78350f; font-weight: 500; }
+    .tracker-note-input:focus {
+      outline: none; border-color: #3b82f6; background: #ffffff; color: #0f172a;
+      box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.15);
+    }
+    .tracker-note-bar {
+      display: none; justify-content: space-between; align-items: center; gap: 6px; font-size: 0.72rem;
+    }
+    .tracker-note-bar.active { display: flex; }
+    .btn-save-note {
+      background: #2563eb; color: #ffffff; border: none; border-radius: 4px;
+      padding: 2px 8px; font-size: 0.72rem; font-weight: 600; cursor: pointer;
+      white-space: nowrap; transition: background 0.15s;
+    }
+    .btn-save-note:hover { background: #1d4ed8; }
+
     @media (max-width: 992px) {
       .app-container { flex-direction: column; }
       .sidebar { width: 100%; height: auto; border-right: none; border-bottom: 1px solid #1e293b; }
@@ -5545,12 +5609,13 @@ HTML_PAGE = """<!DOCTYPE html>
                 <option value="ALL">-- Tất Cả Trạng Thái --</option>
                 <option value="PENDING">⏳ Chưa Xử Lý</option>
                 <option value="OK">✅ Đã Xử Lý (OK)</option>
+                <option value="HAS_NOTE">📝 Có Ghi Chú</option>
               </select>
             </div>
             <div class="tracker-filter-item">
-              <label>🔍 Tìm Kiếm (Mã HS, Lỗi):</label>
+              <label>🔍 Tìm Kiếm (Mã HS, Lỗi, Ghi Chú):</label>
               <div style="position:relative; display:flex; align-items:center;">
-                <input type="search" id="tracker-search-input" name="tracker_search_query_no_autofill" class="tracker-input" placeholder="Nhập mã hồ sơ hoặc từ khóa lỗi..." autocomplete="one-time-code" data-lpignore="true" data-form-type="other" readonly onfocus="this.removeAttribute('readonly');" onmousedown="this.removeAttribute('readonly');" oninput="applyTrackerFilters()" onchange="applyTrackerFilters()" style="padding-right:26px;">
+                <input type="search" id="tracker-search-input" name="tracker_search_query_no_autofill" class="tracker-input" placeholder="Nhập mã HS, từ khóa lỗi hoặc ghi chú..." autocomplete="one-time-code" data-lpignore="true" data-form-type="other" readonly onfocus="this.removeAttribute('readonly');" onmousedown="this.removeAttribute('readonly');" oninput="applyTrackerFilters()" onchange="applyTrackerFilters()" style="padding-right:26px;">
                 <button type="button" onclick="clearTrackerSearch()" style="position:absolute; right:8px; background:none; border:none; color:#94a3b8; cursor:pointer; font-size:14px; padding:2px; line-height:1;" title="Xóa tìm kiếm">✕</button>
               </div>
             </div>
@@ -5645,19 +5710,20 @@ HTML_PAGE = """<!DOCTYPE html>
             <table class="tracker-table" id="tracker-records-table">
               <thead>
                 <tr>
-                  <th style="width: 45px; text-align:center;">STT</th>
-                  <th style="width: 130px;">Mã Hồ Sơ</th>
-                  <th style="width: 140px;">Ngày Giờ Đẩy</th>
-                  <th style="width: 80px; text-align:center;">Bảng XML</th>
-                  <th style="width: 190px;">Khoa / Bộ Phận</th>
-                  <th style="width: 190px;">Phòng Khám</th>
+                  <th style="width: 42px; text-align:center;">STT</th>
+                  <th style="width: 120px;">Mã Hồ Sơ</th>
+                  <th style="width: 132px;">Ngày Giờ Đẩy</th>
+                  <th style="width: 76px; text-align:center;">Bảng XML</th>
+                  <th style="width: 165px;">Khoa / Bộ Phận</th>
+                  <th style="width: 165px;">Phòng Khám</th>
                   <th>Nội Dung Chi Tiết Lỗi</th>
-                  <th style="width: 135px; text-align:center;">Trạng Thái Xử Lý</th>
+                  <th style="width: 215px;">Ghi Chú</th>
+                  <th style="width: 128px; text-align:center;">Trạng Thái Xử Lý</th>
                 </tr>
               </thead>
               <tbody id="tracker-records-tbody">
                 <tr>
-                  <td colspan="8" style="text-align:center; padding:30px; color:#94a3b8;">
+                  <td colspan="9" style="text-align:center; padding:30px; color:#94a3b8;">
                     ⏳ Đang tải dữ liệu hồ sơ lỗi...
                   </td>
                 </tr>
@@ -6281,13 +6347,13 @@ HTML_PAGE = """<!DOCTYPE html>
           </div>
           
           <div style="font-size:0.88rem; color:#475569; line-height:1.6; margin-bottom:16px;">
-            <p style="margin-top:0;">Để phần mềm có quyền ghi <b>"OK"</b> vào cột <b>Trạng thái xử lý</b> trực tuyến trên Google Sheet khi bạn tích chọn, vui lòng thiết lập Apps Script một lần duy nhất theo các bước sau:</p>
+            <p style="margin-top:0;">Để phần mềm có quyền tự động ghi <b>"OK"</b> vào cột <b>Trạng thái xử lý (Cột M)</b> và lưu <b>Ghi chú (Cột N)</b> trực tuyến trên Google Sheet, vui lòng thiết lập hoặc cập nhật Apps Script theo các bước sau:</p>
             
             <ol style="padding-left:20px; margin-bottom:14px;">
               <li style="margin-bottom:6px;">Mở file: <a href="https://docs.google.com/spreadsheets/d/1VJ3_I4ehRDLSbm5w0CHAODtS8Y4fN3b-wsvo4p4ANVI/edit?gid=637670018#gid=637670018" target="_blank" style="color:#2563eb; font-weight:600; text-decoration:underline;">Google Sheets Lỗi XML BHYT ↗</a></li>
               <li style="margin-bottom:6px;">Vào menu <b>Tiện ích mở rộng (Extensions)</b> ➔ <b>Apps Script</b>.</li>
               <li style="margin-bottom:6px;">Xóa hết mã cũ trong cửa sổ soạn thảo, bấm nút <b>📋 Sao Chép Mã</b> bên dưới rồi <b>Dán (Ctrl + V)</b> vào và bấm <b>Lưu (Ctrl + S)</b>.</li>
-              <li style="margin-bottom:6px;">Bấm nút <b>Triển khai (Deploy)</b> ➔ <b>Triển khai mới (New deployment)</b> ➔ Bấm bánh răng ⚙️ chọn <b>Ứng dụng web (Web app)</b>:
+              <li style="margin-bottom:6px;">Bấm nút <b>Triển khai (Deploy)</b> ➔ <b>Triển khai mới (New deployment)</b> (hoặc <b>Quản lý triển khai ➔ Chỉnh sửa ✏️ ➔ Phiên bản mới</b>) ➔ Chọn <b>Ứng dụng web (Web app)</b>:
                 <ul style="margin-top:4px; font-size:0.82rem; color:#b91c1c; font-weight:600;">
                   <li>Thực thi dưới dạng (Execute as): <b>Tôi (Me)</b></li>
                   <li>Người có quyền truy cập (Who has access): <span style="background:#fef08a; color:#854d0e; padding:1px 4px; border-radius:3px;">Bắt buộc chọn: Bất kỳ ai (Anyone)</span></li>
@@ -6298,7 +6364,7 @@ HTML_PAGE = """<!DOCTYPE html>
 
             <div style="position:relative; margin-bottom:16px;">
               <div style="display:flex; justify-content:space-between; align-items:center; background:#1e293b; color:#94a3b8; padding:6px 12px; border-top-left-radius:8px; border-top-right-radius:8px; font-size:0.78rem;">
-                <span>MÃ GOOGLE APPS SCRIPT (Chuẩn tự động điền OK vào Cột M)</span>
+                <span>MÃ GOOGLE APPS SCRIPT (Tự động điền Trạng thái Cột M &amp; Ghi chú Cột N)</span>
                 <button type="button" onclick="copyAppsScriptCode()" id="btn-copy-script" style="background:#3b82f6; color:#fff; border:none; border-radius:4px; padding:3px 8px; cursor:pointer; font-size:0.75rem;">📋 Sao Chép Mã</button>
               </div>
               <textarea id="apps-script-code-box" readonly style="width:100%; height:160px; font-family:monospace; font-size:0.78rem; background:#0f172a; color:#f8fafc; border:none; border-bottom-left-radius:8px; border-bottom-right-radius:8px; padding:10px; resize:vertical; outline:none; box-sizing:border-box;">function doGet(e) { return handleRequest(e); }
@@ -6307,12 +6373,16 @@ function handleRequest(e) {
   try {
     var p = e.parameter || {};
     if (p.action === "ping") {
-      return ContentService.createTextOutput(JSON.stringify({success:true, ping:"pong"})).setMimeType(ContentService.MimeType.JSON);
+      return ContentService.createTextOutput(JSON.stringify({success:true, ping:"pong", supports_note:true})).setMimeType(ContentService.MimeType.JSON);
     }
     var sheetName = (p.sheet || "").trim();
     var hs = (p.hs || "").trim();
     var row = parseInt(p.row || 0);
-    var status = p.status !== undefined ? p.status : "OK";
+    var hasStatus = p.status !== undefined;
+    var status = hasStatus ? p.status : "OK";
+    var hasNote = p.note !== undefined;
+    var note = hasNote ? p.note : "";
+    var updateType = (p.update_type || "").trim();
     var SPREADSHEET_ID = "1VJ3_I4ehRDLSbm5w0CHAODtS8Y4fN3b-wsvo4p4ANVI";
     var ss = null;
     try { ss = SpreadsheetApp.getActiveSpreadsheet(); } catch(_) {}
@@ -6348,14 +6418,30 @@ function handleRequest(e) {
 
     var lastCol = sheet.getLastColumn();
     var headers = sheet.getRange(1, 1, 1, Math.max(lastCol, 20)).getValues()[0];
-    var colIdx = -1;
+    var statusColIdx = -1;
+    var noteColIdx = -1;
     for (var j = 0; j < headers.length; j++) {
       var h = String(headers[j]).trim().toLowerCase();
-      if (h.indexOf("trạng thái") !== -1 || h.indexOf("kết quả xử lý") !== -1) { colIdx = j + 1; break; }
+      if (statusColIdx === -1 && (h.indexOf("trạng thái") !== -1 || h.indexOf("trang thai") !== -1 || h.indexOf("kết quả xử lý") !== -1)) {
+        statusColIdx = j + 1;
+      }
+      if (noteColIdx === -1 && (h.indexOf("ghi chú") !== -1 || h.indexOf("ghi chu") !== -1 || h === "note")) {
+        noteColIdx = j + 1;
+      }
     }
-    if (colIdx === -1) { colIdx = 13; sheet.getRange(1, colIdx).setValue("Trạng thái xử lý"); }
-    sheet.getRange(targetRow, colIdx).setValue(status);
-    return ContentService.createTextOutput(JSON.stringify({success:true, sheet:sheet.getName(), row:targetRow, col:colIdx, status:status, hs:hs})).setMimeType(ContentService.MimeType.JSON);
+    if (updateType !== "note" && (hasStatus || !hasNote)) {
+      if (statusColIdx === -1) { statusColIdx = 13; sheet.getRange(1, statusColIdx).setValue("Trạng thái xử lý"); }
+      sheet.getRange(targetRow, statusColIdx).setValue(status);
+    }
+    var noteSynced = false;
+    if (hasNote) {
+      if (noteColIdx === -1) { noteColIdx = 14; sheet.getRange(1, noteColIdx).setValue("Ghi chú"); }
+      sheet.getRange(targetRow, noteColIdx).setValue(note);
+      noteSynced = true;
+    }
+    return ContentService.createTextOutput(JSON.stringify({
+      success:true, sheet:sheet.getName(), row:targetRow, col:statusColIdx, note_col:noteColIdx, status:status, note:note, note_synced:noteSynced, hs:hs
+    })).setMimeType(ContentService.MimeType.JSON);
   } catch(err) {
     return ContentService.createTextOutput(JSON.stringify({success:false, error:err.toString()})).setMimeType(ContentService.MimeType.JSON);
   }
@@ -8370,10 +8456,41 @@ function handleRequest(e) {
       await loadTrackerSheetData(sheet);
     }
 
+    function getLocalTrackerNotes() {
+      try {
+        return JSON.parse(localStorage.getItem('tracker_unsynced_notes_v1') || '{}') || {};
+      } catch (_) {
+        return {};
+      }
+    }
+
+    function setLocalTrackerNote(sheetName, sheetRow, hs, noteVal, isSyncedToSheet) {
+      try {
+        const store = getLocalTrackerNotes();
+        const key = `${sheetName}__r${sheetRow}__${hs || ''}`;
+        if (isSyncedToSheet) {
+          delete store[key];
+        } else if (noteVal) {
+          store[key] = noteVal;
+        } else {
+          delete store[key];
+        }
+        localStorage.setItem('tracker_unsynced_notes_v1', JSON.stringify(store));
+      } catch (_) {}
+    }
+
+    function escapeTrackerHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
     async function loadTrackerSheetData(sheetName) {
       const tbody = document.getElementById('tracker-records-tbody');
       if (!tbody) return;
-      tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; padding:30px; color:#2563eb;">⏳ Đang tải và phân tích dữ liệu ngày ' + sheetName + '...</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="9" style="text-align:center; padding:30px; color:#2563eb;">⏳ Đang tải và phân tích dữ liệu ngày ' + sheetName + '...</td></tr>';
 
       try {
         const res = await fetch('/api/error-tracker/data?action=error-tracker-data&sheet=' + encodeURIComponent(sheetName) + '&_t=' + Date.now());
@@ -8382,7 +8499,18 @@ function handleRequest(e) {
           throw new Error(errData.error || ('Lỗi máy chủ ' + res.status));
         }
         const data = await res.json();
-        trackerAllRecords = data.records || [];
+        const localNotes = getLocalTrackerNotes();
+        trackerAllRecords = (data.records || []).map(r => {
+          const key = `${sheetName}__r${r.sheet_row}__${r.hs || ''}`;
+          if (r.note && r.note.trim()) {
+            if (localNotes[key]) setLocalTrackerNote(sheetName, r.sheet_row, r.hs, r.note, true);
+          } else if (localNotes[key]) {
+            r.note = localNotes[key];
+          } else {
+            r.note = r.note || '';
+          }
+          return r;
+        });
 
         // Nạp dropdown Khoa
         const kSel = document.getElementById('tracker-khoa-select');
@@ -8416,7 +8544,7 @@ function handleRequest(e) {
 
         applyTrackerFilters();
       } catch (err) {
-        tbody.innerHTML = `<tr><td colspan="7" style="text-align:center; padding:30px; color:#dc2626;">❌ Không thể tải dữ liệu: ${err.message}</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="9" style="text-align:center; padding:30px; color:#dc2626;">❌ Không thể tải dữ liệu: ${err.message}</td></tr>`;
       }
     }
 
@@ -8449,12 +8577,14 @@ function handleRequest(e) {
         if (xVal !== 'ALL' && r.xml !== xVal) return false;
         if (statusVal === 'PENDING' && r.is_ok) return false;
         if (statusVal === 'OK' && !r.is_ok) return false;
+        if (statusVal === 'HAS_NOTE' && !(r.note && r.note.trim())) return false;
         if (search) {
           const matchHs = r.hs && r.hs.toLowerCase().includes(search);
           const matchLoi = r.loi && r.loi.toLowerCase().includes(search);
           const matchKhoa = r.khoa && r.khoa.toLowerCase().includes(search);
           const matchPhong = r.phong && r.phong.toLowerCase().includes(search);
-          if (!matchHs && !matchLoi && !matchKhoa && !matchPhong) return false;
+          const matchNote = r.note && r.note.toLowerCase().includes(search);
+          if (!matchHs && !matchLoi && !matchKhoa && !matchPhong && !matchNote) return false;
         }
         return true;
       });
@@ -8502,8 +8632,10 @@ function handleRequest(e) {
       const sortedXml = Object.entries(xmlCounts).sort((a,b) => b[1] - a[1]);
       const miniSum = document.getElementById('tracker-mini-summary');
       if (miniSum) {
+        const noteCount = records.filter(r => r.note && r.note.trim()).length;
+        const noteStr = noteCount > 0 ? ` | ${noteCount} ghi chú` : '';
         const topXmlStr = sortedXml.length > 0 ? ` | XML nhiều nhất: ${sortedXml[0][0]}` : '';
-        miniSum.textContent = `(${totalErrors.toLocaleString()} lỗi | ${uniqueHs.toLocaleString()} HS | ${totalOk.toLocaleString()} đã xử lý | ${khoaSet.size} khoa${topXmlStr})`;
+        miniSum.textContent = `(${totalErrors.toLocaleString()} lỗi | ${uniqueHs.toLocaleString()} HS | ${totalOk.toLocaleString()} đã xử lý${noteStr} | ${khoaSet.size} khoa${topXmlStr})`;
       }
       if (sortedXml.length > 0) {
         const top = sortedXml[0];
@@ -8584,32 +8716,54 @@ function handleRequest(e) {
       summary.textContent = `Hiển thị ${records.length} / ${trackerAllRecords.length} hồ sơ lỗi (Ngày ${currentTrackerSheet})`;
 
       if (!records || records.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="8" style="text-align:center; padding:30px; color:#94a3b8;">🔍 Không tìm thấy bản ghi nào khớp với điều kiện lọc hiện tại.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="9" style="text-align:center; padding:30px; color:#94a3b8;">🔍 Không tìm thấy bản ghi nào khớp với điều kiện lọc hiện tại.</td></tr>';
         return;
       }
 
       tbody.innerHTML = records.map((r, i) => {
         const badgeClass = getXmlBadgeClass(r.xml);
         const escapedLoi = (r.loi || '').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(new RegExp(String.fromCharCode(10), 'g'), '<br>');
+        const noteVal = r.note || '';
+        const escapedNote = escapeTrackerHtml(noteVal);
+        const hasNoteClass = noteVal.trim() ? 'has-note' : '';
+        const safeHs = String(r.hs || '').replace(/['"<>]/g, '');
         return `
           <tr>
             <td style="text-align:center; font-weight:700; color:#64748b;">${i + 1}</td>
             <td>
               <span style="font-family:monospace; font-weight:700; color:#1e293b; font-size:0.88rem;">${r.hs || '-'}</span>
-              ${r.hs ? `<button type="button" class="btn-copy-hs" onclick="copyHsToClipboard('${r.hs}')" title="Copy mã HS">📋</button>` : ''}
+              ${r.hs ? `<button type="button" class="btn-copy-hs" onclick="copyHsToClipboard('${safeHs}')" title="Copy mã HS">📋</button>` : ''}
             </td>
             <td style="color:#475569; font-size:0.8rem; white-space:nowrap;">${r.ngay || '-'}</td>
             <td style="text-align:center;"><span class="badge-xml ${badgeClass}">${r.xml || '-'}</span></td>
             <td><b style="color:#0f172a;">${r.khoa || '-'}</b></td>
             <td style="color:#334155;">${r.phong || '-'}</td>
             <td style="line-height:1.4; color:#991b1b; font-size:0.82rem;">${escapedLoi || '-'}</td>
+            <td style="vertical-align:top;">
+              <div class="tracker-note-wrap">
+                <textarea rows="1" class="tracker-note-input ${hasNoteClass}"
+                  id="note-input-${r.sheet_row}"
+                  data-orig="${escapedNote}"
+                  data-hs="${escapeTrackerHtml(r.hs || '')}"
+                  data-row="${r.sheet_row}"
+                  placeholder="Nhập ghi chú..."
+                  autocomplete="off" data-lpignore="true" data-form-type="other"
+                  oninput="onTrackerNoteInput(this, ${r.sheet_row})"
+                  onkeydown="onTrackerNoteKeydown(event, '${safeHs}', ${r.sheet_row})"
+                  onblur="onTrackerNoteBlur(this, '${safeHs}', ${r.sheet_row})">${escapedNote}</textarea>
+                <div class="tracker-note-bar" id="note-bar-${r.sheet_row}">
+                  <span id="note-hint-${r.sheet_row}" style="color:#64748b;">Enter hoặc bấm Lưu</span>
+                  <button type="button" class="btn-save-note" onmousedown="event.preventDefault(); saveTrackerNote('${safeHs}', ${r.sheet_row})">💾 Lưu</button>
+                </div>
+              </div>
+            </td>
             <td style="text-align:center; vertical-align:middle;">
               <label style="display:inline-flex; align-items:center; justify-content:center; gap:6px; cursor:pointer; user-select:none; margin:0;" title="${r.is_ok ? 'Đã xử lý (Nhấp để hủy OK)' : 'Chưa xử lý (Nhấp để đánh dấu OK)'}">
                 <input type="checkbox" class="tracker-status-check" 
-                  data-hs="${r.hs}" 
+                  data-hs="${escapeTrackerHtml(r.hs || '')}" 
                   data-row="${r.sheet_row}"
                   ${r.is_ok ? 'checked' : ''} 
-                  onchange="onTrackerStatusToggle(this, '${r.hs}', ${r.sheet_row})">
+                  onchange="onTrackerStatusToggle(this, '${safeHs}', ${r.sheet_row})">
                 <span class="status-badge ${r.is_ok ? 'badge-ok' : 'badge-pending'}" id="status-badge-${r.sheet_row}">
                   ${r.is_ok ? '✓ OK' : 'Chưa xử lý'}
                 </span>
@@ -8617,6 +8771,151 @@ function handleRequest(e) {
             </td>
           </tr>`;
       }).join('');
+
+      requestAnimationFrame(() => {
+        document.querySelectorAll('#tracker-records-tbody .tracker-note-input.has-note').forEach(el => {
+          el.style.height = 'auto';
+          el.style.height = Math.min(Math.max(el.scrollHeight, 32), 110) + 'px';
+        });
+      });
+    }
+
+    function onTrackerNoteInput(el, sheetRow) {
+      el.style.height = 'auto';
+      el.style.height = Math.min(Math.max(el.scrollHeight, 32), 110) + 'px';
+      const orig = (el.getAttribute('data-orig') || '').trim();
+      const cur = el.value.trim();
+      const bar = document.getElementById('note-bar-' + sheetRow);
+      const hint = document.getElementById('note-hint-' + sheetRow);
+      if (bar) {
+        if (cur !== orig) {
+          bar.classList.add('active');
+          if (hint) {
+            hint.style.color = '#2563eb';
+            hint.textContent = 'Chưa lưu • Enter để lưu';
+          }
+        } else {
+          bar.classList.remove('active');
+        }
+      }
+    }
+
+    function onTrackerNoteKeydown(e, hs, sheetRow) {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        saveTrackerNote(hs, sheetRow);
+        e.target.blur();
+      } else if (e.key === 'Escape') {
+        const el = e.target;
+        el.value = el.getAttribute('data-orig') || '';
+        const bar = document.getElementById('note-bar-' + sheetRow);
+        if (bar) bar.classList.remove('active');
+        el.blur();
+      }
+    }
+
+    function onTrackerNoteBlur(el, hs, sheetRow) {
+      const orig = (el.getAttribute('data-orig') || '').trim();
+      const cur = el.value.trim();
+      if (cur !== orig) {
+        saveTrackerNote(hs, sheetRow);
+      } else {
+        const bar = document.getElementById('note-bar-' + sheetRow);
+        if (bar) bar.classList.remove('active');
+      }
+    }
+
+    const _savingNoteRows = new Set();
+    async function saveTrackerNote(hs, sheetRow) {
+      if (_savingNoteRows.has(sheetRow)) return;
+      const el = document.getElementById('note-input-' + sheetRow);
+      if (!el) return;
+
+      const noteVal = el.value.trim();
+      const orig = (el.getAttribute('data-orig') || '').trim();
+      if (noteVal === orig) {
+        const bar = document.getElementById('note-bar-' + sheetRow);
+        if (bar) bar.classList.remove('active');
+        return;
+      }
+
+      _savingNoteRows.add(sheetRow);
+      el.value = noteVal;
+      el.setAttribute('data-orig', noteVal);
+      if (noteVal) el.classList.add('has-note');
+      else el.classList.remove('has-note');
+
+      const bar = document.getElementById('note-bar-' + sheetRow);
+      const hint = document.getElementById('note-hint-' + sheetRow);
+      if (bar) bar.classList.add('active');
+      if (hint) {
+        hint.style.color = '#0369a1';
+        hint.textContent = '⏳ Đang lưu...';
+      }
+
+      const rec = trackerAllRecords.find(r => r.sheet_row === sheetRow) || trackerAllRecords.find(r => r.hs === hs);
+      if (rec) {
+        rec.note = noteVal;
+      }
+      renderTrackerStats(trackerFilteredRecords);
+
+      let scriptUrl = localStorage.getItem('tracker_apps_script_url') || DEFAULT_TRACKER_APPS_SCRIPT_URL;
+      if (scriptUrl.includes('/edit') || scriptUrl.includes('vercel.app')) {
+        scriptUrl = DEFAULT_TRACKER_APPS_SCRIPT_URL;
+        localStorage.setItem('tracker_apps_script_url', DEFAULT_TRACKER_APPS_SCRIPT_URL);
+      }
+
+      const currentStatus = rec ? (rec.is_ok ? 'OK' : (rec.status || '')) : '';
+
+      try {
+        const res = await fetch('/api/error-tracker/update-status?action=error-tracker-update-status', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            sheet: currentTrackerSheet,
+            hs: hs,
+            row: sheetRow,
+            status: currentStatus,
+            note: noteVal,
+            update_type: 'note',
+            script_url: scriptUrl
+          })
+        });
+
+        const data = await res.json().catch(() => ({}));
+        if (data && data.synced_to_sheet) {
+          setLocalTrackerNote(currentTrackerSheet, sheetRow, hs, noteVal, true);
+          if (hint) {
+            hint.style.color = '#059669';
+            hint.textContent = '✓ Đã lưu vào Sheet';
+          }
+          setTimeout(() => { if (bar) bar.classList.remove('active'); }, 1500);
+          showMiniToast(`✅ Đã lưu ghi chú vào Google Sheet (Dòng ${sheetRow}${hs ? ', HS ' + hs : ''})!`);
+        } else {
+          setLocalTrackerNote(currentTrackerSheet, sheetRow, hs, noteVal, false);
+          if (hint) {
+            hint.style.color = '#b45309';
+            hint.textContent = '✓ Đã lưu trên Web';
+          }
+          setTimeout(() => { if (bar) bar.classList.remove('active'); }, 2000);
+          if (data && data.need_script_upgrade) {
+            showMiniToast('⚠️ Đã lưu ghi chú trên Web! Để tự động ghi vào Cột N trên Google Sheet, hãy bấm "⚡ Đã Kết Nối Google Sheet" để cập nhật mã Apps Script mới.');
+          } else {
+            const detail = (data && (data.error_detail || data.error)) ? (data.error_detail || data.error) : 'Chưa đồng bộ Google Sheet';
+            showMiniToast(`⚠️ Đã lưu ghi chú trên Web! (${detail})`);
+          }
+        }
+      } catch (err) {
+        setLocalTrackerNote(currentTrackerSheet, sheetRow, hs, noteVal, false);
+        if (hint) {
+          hint.style.color = '#b45309';
+          hint.textContent = '✓ Đã lưu tạm';
+        }
+        setTimeout(() => { if (bar) bar.classList.remove('active'); }, 2000);
+        showMiniToast(`⚠️ Đã lưu ghi chú trên trình duyệt! (Lỗi kết nối: ${err.message})`);
+      } finally {
+        _savingNoteRows.delete(sheetRow);
+      }
     }
 
     async function onTrackerStatusToggle(checkbox, hs, sheetRow) {
@@ -8631,7 +8930,7 @@ function handleRequest(e) {
       }
 
       // 2. Cập nhật mảng bản ghi trong bộ nhớ
-      const rec = trackerAllRecords.find(r => r.sheet_row === sheetRow || r.hs === hs);
+      const rec = trackerAllRecords.find(r => r.sheet_row === sheetRow) || trackerAllRecords.find(r => r.hs === hs);
       if (rec) {
         rec.status = statusVal;
         rec.is_ok = isChecked;
@@ -8656,6 +8955,7 @@ function handleRequest(e) {
             hs: hs,
             row: sheetRow,
             status: statusVal,
+            update_type: 'status',
             script_url: scriptUrl
           })
         });
@@ -8663,7 +8963,9 @@ function handleRequest(e) {
         const data = await res.json().catch(() => ({}));
 
         if (data && data.synced_to_sheet) {
-          showMiniToast(`✅ Đã tự động điền 'OK' vào Google Sheet (Dòng ${sheetRow}, HS ${hs})!`);
+          showMiniToast(isChecked
+            ? `✅ Đã tự động điền 'OK' vào Google Sheet (Dòng ${sheetRow}, HS ${hs})!`
+            : `✅ Đã xóa trạng thái 'OK' trên Google Sheet (Dòng ${sheetRow}, HS ${hs})!`);
         } else {
           const detail = (data && (data.error_detail || data.error)) ? data.error_detail || data.error : 'Chưa thiết lập Webhook';
           showMiniToast(`⚠️ Đã lưu trên Web! Google Sheet chưa cập nhật: ${detail}.`);
@@ -8701,7 +9003,7 @@ function handleRequest(e) {
           resBox.style.background = '#ecfdf5';
           resBox.style.color = '#065f46';
           resBox.style.border = '1px solid #a7f3d0';
-          resBox.innerHTML = '<b>✅ ĐÃ TỰ ĐỘNG KẾT NỐI MẶC ĐỊNH:</b><br>Hệ thống đã tự động tích hợp link Web App của viện. Bạn và mọi người chỉ cần vào dùng là sẽ tự động cập nhật vào Google Sheet!';
+          resBox.innerHTML = '<b>✅ ĐÃ TỰ ĐỘNG KẾT NỐI MẶC ĐỊNH:</b><br>Hệ thống đã tích hợp link Web App của viện. <i>Lưu ý: Nếu tính năng <b>Ghi chú (Cột N)</b> chưa tự điền vào Google Sheet, bạn chỉ cần bấm <b>📋 Sao Chép Mã</b> ở trên, dán đè vào Apps Script của file Sheet và chọn <b>Triển khai ➔ Quản lý triển khai ➔ Chỉnh sửa (✏️) ➔ Phiên bản mới ➔ Triển khai</b> (giữ nguyên link cũ)!</i>';
         }
         modal.style.display = 'flex';
       }
@@ -11965,6 +12267,7 @@ def parse_error_tracker_sheet(url, sheet_name):
     xml_col = -1
     loi_col = -1
     status_col = -1
+    note_col = -1
     phong_cols = []
     khoa_cols = []
 
@@ -11982,6 +12285,8 @@ def parse_error_tracker_sheet(url, sheet_name):
             khoa_cols.append(idx)
         elif any(k in c_clean for k in ['TRẠNG THÁI', 'TRANG THAI', 'KẾT QUẢ XỬ LÝ', 'KET QUA XU LY']) and status_col == -1:
             status_col = idx
+        elif any(k in c_clean for k in ['GHI CHÚ', 'GHI CHU', 'NOTE']) and note_col == -1:
+            note_col = idx
 
     if status_col == -1:
         for idx, c in enumerate(header):
@@ -11992,6 +12297,9 @@ def parse_error_tracker_sheet(url, sheet_name):
 
     if status_col == -1 and len(header) > 12:
         status_col = 12
+
+    if note_col == -1 and status_col == 12 and len(header) > 13 and not header[13].strip():
+        note_col = 13
 
     if hs_col == -1: hs_col = 1
     if ngay_col == -1: ngay_col = 2
@@ -12033,6 +12341,14 @@ def parse_error_tracker_sheet(url, sheet_name):
         status_val = r[status_col].strip() if status_col != -1 and status_col < len(r) else ''
         is_ok = status_val.upper() in ('OK', 'XONG', 'ĐÃ XỬ LÝ', 'DA XU LY', 'TRUE', '1')
 
+        note_val = r[note_col].strip() if note_col != -1 and note_col < len(r) else ''
+        cached_note = _get_cached_tracker_note(sheet_name, sheet_row, hs)
+        if cached_note is not None:
+            if not cached_note.get("synced"):
+                note_val = cached_note.get("note", "")
+            elif time.time() - cached_note.get("ts", 0) < 20:
+                note_val = cached_note.get("note", "")
+
         records.append({
             'stt': r_idx,
             'sheet_row': sheet_row,
@@ -12044,7 +12360,8 @@ def parse_error_tracker_sheet(url, sheet_name):
             'khoa': khoa,
             'khoa_raw': khoa_raw,
             'status': status_val,
-            'is_ok': is_ok
+            'is_ok': is_ok,
+            'note': note_val
         })
 
     from collections import Counter
@@ -12096,18 +12413,18 @@ def build_error_tracker_excel(records, sheet_name, filter_desc=""):
     ws.page_setup.paperSize = ws.PAPERSIZE_A4
     ws.sheet_view.showGridLines = True
 
-    ws.merge_cells("A1:H1")
+    ws.merge_cells("A1:I1")
     ws["A1"] = "BỆNH VIỆN ĐA KHOA BẮC NINH SỐ 2 - PHÒNG CÔNG NGHỆ THÔNG TIN"
     ws["A1"].font = Font(name="Times New Roman", size=11, italic=True)
     ws["A1"].alignment = Alignment(horizontal="left", vertical="center")
 
-    ws.merge_cells("A2:H2")
+    ws.merge_cells("A2:I2")
     ws["A2"] = f"BÁO CÁO THỐNG KÊ LỖI XML ĐẨY CỔNG GIÁM ĐỊNH BHYT (NGÀY {sheet_name})"
     ws["A2"].font = Font(name="Times New Roman", size=14, bold=True, color="1E3A8A")
     ws["A2"].alignment = Alignment(horizontal="center", vertical="center")
     ws.row_dimensions[2].height = 28
 
-    ws.merge_cells("A3:H3")
+    ws.merge_cells("A3:I3")
     desc = f"Ngày dữ liệu: {sheet_name} • Tổng số bản ghi lỗi: {len(records)}"
     if filter_desc:
         desc += f" • Lọc: {filter_desc}"
@@ -12116,7 +12433,7 @@ def build_error_tracker_excel(records, sheet_name, filter_desc=""):
     ws["A3"].alignment = Alignment(horizontal="center", vertical="center")
     ws.row_dimensions[3].height = 20
 
-    headers = ["STT", "Mã Hồ Sơ", "Ngày Giờ Đẩy", "Bảng XML", "Khoa / Bộ Phận", "Phòng Khám", "Nội Dung Lỗi Chi Tiết", "Trạng Thái Xử Lý"]
+    headers = ["STT", "Mã Hồ Sơ", "Ngày Giờ Đẩy", "Bảng XML", "Khoa / Bộ Phận", "Phòng Khám", "Nội Dung Lỗi Chi Tiết", "Ghi Chú", "Trạng Thái Xử Lý"]
     header_row = 4
     ws.row_dimensions[header_row].height = 26
 
@@ -12148,6 +12465,7 @@ def build_error_tracker_excel(records, sheet_name, filter_desc=""):
             r.get("khoa", ""),
             r.get("phong", ""),
             r.get("loi", ""),
+            r.get("note", ""),
             st_val
         ]
         for c_idx, v in enumerate(vals, start=1):
@@ -12161,7 +12479,7 @@ def build_error_tracker_excel(records, sheet_name, filter_desc=""):
                 cell.number_format = "@"
             elif c_idx in (5, 6):
                 cell.alignment = Alignment(horizontal="left", vertical="center")
-            elif c_idx == 8:
+            elif c_idx == 9:
                 cell.alignment = Alignment(horizontal="center", vertical="center")
                 if str(v).upper() == "OK":
                     cell.font = Font(name="Times New Roman", size=11, bold=True, color="047857")
@@ -12174,8 +12492,9 @@ def build_error_tracker_excel(records, sheet_name, filter_desc=""):
     ws.column_dimensions["D"].width = 13
     ws.column_dimensions["E"].width = 28
     ws.column_dimensions["F"].width = 30
-    ws.column_dimensions["G"].width = 65
-    ws.column_dimensions["H"].width = 18
+    ws.column_dimensions["G"].width = 58
+    ws.column_dimensions["H"].width = 28
+    ws.column_dimensions["I"].width = 18
 
     out = io.BytesIO()
     wb.save(out)
@@ -12352,6 +12671,8 @@ def handle_error_tracker_test_connection():
         })
 
 def handle_error_tracker_update_status():
+    status = ""
+    note_val = ""
     try:
         data = {}
         if request.is_json:
@@ -12359,15 +12680,21 @@ def handle_error_tracker_update_status():
         else:
             data = request.form.to_dict() or request.args.to_dict()
 
-        sheet_name = data.get("sheet", "").strip()
-        hs = data.get("hs", "").strip()
+        sheet_name = str(data.get("sheet", "")).strip()
+        hs = str(data.get("hs", "")).strip()
         row = data.get("row")
-        status = data.get("status", "OK").strip()
-        script_url = data.get("script_url", "").strip() or get_tracker_apps_script_url()
+        has_status = "status" in data
+        status = str(data.get("status", "OK" if not ("note" in data) else "")).strip()
+        has_note = "note" in data
+        note_val = str(data.get("note", "")).strip() if has_note else ""
+        update_type = str(data.get("update_type", "note" if (has_note and not has_status) else "status")).strip()
+        script_url = str(data.get("script_url", "")).strip() or get_tracker_apps_script_url()
 
         # Luôn ghi nhận vào bộ nhớ cache hệ thống để giao diện cập nhật ngay lập tức
-        if sheet_name and hs:
+        if sheet_name and hs and update_type != "note":
             _LOCAL_STATUS_CACHE[(sheet_name, hs)] = status
+        if sheet_name and has_note:
+            _save_cached_tracker_note(sheet_name, row, hs, note_val, synced=False)
 
         if not script_url:
             return jsonify({
@@ -12375,8 +12702,9 @@ def handle_error_tracker_update_status():
                 "synced_to_sheet": False,
                 "need_config": True,
                 "status": status,
+                "note": note_val,
                 "error_detail": "Chưa kết nối Webhook Google Apps Script",
-                "message": f"Đã lưu trạng thái '{status or 'Chưa xử lý'}' vào hệ thống."
+                "message": "Đã lưu dữ liệu vào hệ thống."
             })
 
         if not script_url.startswith("http"):
@@ -12384,6 +12712,7 @@ def handle_error_tracker_update_status():
                 "success": True,
                 "synced_to_sheet": False,
                 "status": status,
+                "note": note_val,
                 "error_detail": "Link Web App không đúng định dạng (phải bắt đầu bằng https://)"
             })
 
@@ -12392,16 +12721,22 @@ def handle_error_tracker_update_status():
                 "success": True,
                 "synced_to_sheet": False,
                 "status": status,
+                "note": note_val,
                 "error_detail": "Link đã lưu là link trang web/Google Sheet, không phải link Web App /exec! Bấm nút Cấu hình để chỉnh lại."
             })
 
         # Gửi cập nhật sang Google Apps Script Web App
-        params = urllib.parse.urlencode({
+        query_dict = {
             "sheet": sheet_name,
             "hs": hs,
             "row": row if row else "",
-            "status": status
-        })
+            "status": status,
+            "update_type": update_type
+        }
+        if has_note:
+            query_dict["note"] = note_val
+
+        params = urllib.parse.urlencode(query_dict)
         sep = "&" if "?" in script_url else "?"
         full_url = f"{script_url}{sep}{params}"
 
@@ -12411,6 +12746,18 @@ def handle_error_tracker_update_status():
 
         res_json = parse_apps_script_response(content)
         if res_json.get("success") is True:
+            if has_note:
+                note_synced = bool(res_json.get("note_synced"))
+                _save_cached_tracker_note(sheet_name, row, hs, note_val, synced=note_synced)
+                if update_type == "note" and not note_synced:
+                    return jsonify({
+                        "success": True,
+                        "synced_to_sheet": False,
+                        "need_script_upgrade": True,
+                        "status": status,
+                        "note": note_val,
+                        "error_detail": "Mã Apps Script trên Google Sheet chưa cập nhật bản hỗ trợ Ghi chú (Cột N)"
+                    })
             res_json["synced_to_sheet"] = True
             return jsonify(res_json)
         elif res_json.get("error"):
@@ -12418,6 +12765,7 @@ def handle_error_tracker_update_status():
                 "success": True,
                 "synced_to_sheet": False,
                 "status": status,
+                "note": note_val,
                 "error_detail": f"Google Apps Script báo: {res_json.get('error')}"
             })
 
@@ -12434,6 +12782,7 @@ def handle_error_tracker_update_status():
             "success": True,
             "synced_to_sheet": False,
             "status": status,
+            "note": note_val,
             "error_detail": detail
         })
 
@@ -12442,6 +12791,7 @@ def handle_error_tracker_update_status():
             "success": True, 
             "synced_to_sheet": False, 
             "status": status,
+            "note": note_val,
             "error_detail": f"Không thể kết nối đến Web App: {str(e)}", 
             "message": "Đã lưu nội bộ trên hệ thống."
         })
