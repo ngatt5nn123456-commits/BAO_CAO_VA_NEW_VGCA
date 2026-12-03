@@ -2928,6 +2928,59 @@ HTML_PAGE = """<!DOCTYPE html>
     }
     .btn-save-note:hover { background: #1d4ed8; }
 
+    .sig-viewer-toolbar {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+      padding: 8px 10px; background: #f8fafc; border: 1px solid #e2e8f0;
+      border-radius: 8px; margin-bottom: 12px;
+    }
+    .sig-tool-btn {
+      background: #ffffff; color: #334155; border: 1px solid #cbd5e1;
+      border-radius: 6px; padding: 4px 9px; font-size: 0.77rem; font-weight: 600;
+      cursor: pointer; display: inline-flex; align-items: center; gap: 4px;
+      transition: all 0.12s; white-space: nowrap;
+    }
+    .sig-tool-btn:hover:not(:disabled) { background: #eff6ff; border-color: #93c5fd; color: #1d4ed8; }
+    .sig-tool-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .sig-tool-btn.active { background: #2563eb; color: #ffffff; border-color: #1d4ed8; }
+    .sig-tool-btn.success { background: #059669; color: #ffffff; border-color: #047857; }
+    .sig-tool-btn.danger { background: #fef2f2; color: #dc2626; border-color: #fecaca; }
+    .sig-viewport {
+      position: relative; height: 320px; overflow: hidden;
+      background: #ffffff; border: 1px dashed #cbd5e1; border-radius: 8px;
+      user-select: none; touch-action: none; cursor: grab;
+    }
+    .sig-viewport.panning { cursor: grabbing; }
+    .sig-viewport.cropping { cursor: crosshair; }
+    .sig-stage-layer {
+      position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform;
+    }
+    .sig-stage-layer img { display: block; max-width: none; pointer-events: none; }
+    .sig-stage-layer.pixelated img { image-rendering: pixelated; }
+    .sig-crop-mask {
+      position: absolute; background: rgba(15, 23, 42, 0.48); pointer-events: none; z-index: 4;
+    }
+    .sig-crop-box {
+      position: absolute; border: 2px dashed #2563eb; box-sizing: border-box;
+      z-index: 5; cursor: move; box-shadow: 0 0 0 1px rgba(255,255,255,0.75);
+    }
+    .sig-crop-handle {
+      position: absolute; width: 10px; height: 10px; background: #ffffff;
+      border: 2px solid #2563eb; border-radius: 2px; box-sizing: border-box; z-index: 6;
+    }
+    .sig-crop-handle[data-dir="nw"] { left: -5px; top: -5px; cursor: nwse-resize; }
+    .sig-crop-handle[data-dir="n"]  { left: calc(50% - 5px); top: -5px; cursor: ns-resize; }
+    .sig-crop-handle[data-dir="ne"] { right: -5px; top: -5px; cursor: nesw-resize; }
+    .sig-crop-handle[data-dir="e"]  { right: -5px; top: calc(50% - 5px); cursor: ew-resize; }
+    .sig-crop-handle[data-dir="se"] { right: -5px; bottom: -5px; cursor: nwse-resize; }
+    .sig-crop-handle[data-dir="s"]  { left: calc(50% - 5px); bottom: -5px; cursor: ns-resize; }
+    .sig-crop-handle[data-dir="sw"] { left: -5px; bottom: -5px; cursor: nesw-resize; }
+    .sig-crop-handle[data-dir="w"]  { left: -5px; top: calc(50% - 5px); cursor: ew-resize; }
+    .sig-crop-dim-badge {
+      position: absolute; left: 0; top: -24px; background: #0f172a; color: #f8fafc;
+      font-family: monospace; font-size: 0.7rem; padding: 2px 6px; border-radius: 4px;
+      white-space: nowrap; pointer-events: none;
+    }
+
     @media (max-width: 992px) {
       .app-container { flex-direction: column; }
       .sidebar { width: 100%; height: auto; border-right: none; border-bottom: 1px solid #1e293b; }
@@ -6559,25 +6612,75 @@ HTML_PAGE = """<!DOCTYPE html>
 
           <!-- Khung so sánh Trước / Sau -->
           <div class="tracker-card" style="margin-bottom:0;">
-            <div class="tracker-header-box" style="margin-bottom:12px; padding-bottom:10px;">
+            <div class="tracker-header-box" style="margin-bottom:10px; padding-bottom:10px;">
               <div class="tracker-title-box">
-                <h2>🔍 Xem Trước Kết Quả (Trước &amp; Sau Khi Xử Lý)</h2>
-                <p id="sig-preview-info">Chưa chọn ảnh xem trước</p>
+                <h2>🔍 Xem Trước, Zoom &amp; Crop Ảnh (Trước &amp; Sau Khi Xử Lý)</h2>
+                <p id="sig-preview-info">Chưa chọn ảnh xem trước • Lăn chuột để Zoom, kéo để Pan</p>
               </div>
             </div>
+
+            <!-- Thanh công cụ Zoom / Xoay / Crop -->
+            <div class="sig-viewer-toolbar">
+              <button type="button" class="sig-tool-btn" id="btn-sig-zoom-out" onclick="sigZoomBy(1/1.25)" disabled title="Thu nhỏ">🔍− Thu nhỏ</button>
+              <span id="sig-zoom-label" style="font-family:monospace; font-size:0.78rem; font-weight:700; color:#1e293b; min-width:44px; text-align:center;">100%</span>
+              <button type="button" class="sig-tool-btn" id="btn-sig-zoom-in" onclick="sigZoomBy(1.25)" disabled title="Phóng to">🔍+ Phóng to</button>
+              <button type="button" class="sig-tool-btn" id="btn-sig-zoom-100" onclick="sigSetZoom(1)" disabled title="Xem kích thước thật 100%">100%</button>
+              <button type="button" class="sig-tool-btn" id="btn-sig-zoom-fit" onclick="sigFitView()" disabled title="Vừa khung nhìn">⛶ Vừa khung</button>
+              <span style="width:1px; height:20px; background:#cbd5e1; margin:0 2px;"></span>
+              <button type="button" class="sig-tool-btn" id="btn-sig-rot-ccw" onclick="sigRotateActive(-90)" disabled title="Xoay ngược chiều kim đồng hồ 90°">⟲ Xoay 90°</button>
+              <button type="button" class="sig-tool-btn" id="btn-sig-rot-cw" onclick="sigRotateActive(90)" disabled title="Xoay cùng chiều kim đồng hồ 90°">⟳ Xoay 90°</button>
+              <span style="width:1px; height:20px; background:#cbd5e1; margin:0 2px;"></span>
+              <button type="button" class="sig-tool-btn" id="btn-sig-crop-toggle" onclick="sigToggleCropMode()" disabled title="Cắt vùng chữ ký trên ảnh gốc trước khi tách nền">✂️ Crop ảnh</button>
+              <select id="sig-crop-ratio" class="tracker-select" style="width:auto; padding:3px 8px; font-size:0.76rem; display:none;" onchange="sigOnCropRatioChange()" title="Tỷ lệ khung crop">
+                <option value="free">Tỷ lệ: Tự do</option>
+                <option value="target">Theo W×H Resize</option>
+                <option value="1:1">1 : 1</option>
+                <option value="2:1">2 : 1</option>
+                <option value="3:1">3 : 1</option>
+              </select>
+              <button type="button" class="sig-tool-btn success" id="btn-sig-crop-apply" onclick="sigApplyCrop()" style="display:none;" title="Áp dụng vùng cắt (Enter)">✔ Áp dụng</button>
+              <button type="button" class="sig-tool-btn danger" id="btn-sig-crop-cancel" onclick="sigCancelCrop()" style="display:none;" title="Hủy thao tác crop (Esc)">✕ Hủy</button>
+              <button type="button" class="sig-tool-btn" id="btn-sig-crop-reset" onclick="sigClearCrop()" style="display:none;" title="Bỏ vùng crop để dùng lại toàn bộ ảnh gốc">↺ Bỏ crop</button>
+              <button type="button" class="sig-tool-btn" id="btn-sig-crop-all" onclick="sigApplyCropToAll()" style="display:none;" title="Áp dụng vùng crop hiện tại cho tất cả ảnh trong danh sách">📑 Crop cho tất cả</button>
+            </div>
+
             <div style="display:grid; grid-template-columns: 1fr 1fr; gap:14px;">
               <div style="border:1px solid #e2e8f0; border-radius:10px; padding:12px; background:#f8fafc; text-align:center;">
-                <div style="font-size:0.78rem; font-weight:700; color:#475569; margin-bottom:8px;">ẢNH GỐC <span id="sig-orig-dim" style="font-weight:500; color:#64748b;"></span></div>
-                <div style="min-height:220px; display:flex; align-items:center; justify-content:center; background:#ffffff; border:1px dashed #cbd5e1; border-radius:8px; padding:8px; overflow:hidden;">
-                  <img id="sig-preview-orig" src="" alt="" style="max-width:100%; max-height:260px; display:none; object-fit:contain;">
-                  <span id="sig-orig-empty" style="color:#94a3b8; font-size:0.82rem;">Chưa có ảnh</span>
+                <div style="font-size:0.78rem; font-weight:700; color:#475569; margin-bottom:8px;">
+                  ẢNH GỐC <span id="sig-orig-dim" style="font-weight:500; color:#64748b;"></span>
+                  <span id="sig-crop-badge" style="display:none; background:#dbeafe; color:#1d4ed8; padding:1px 6px; border-radius:4px; font-size:0.7rem; margin-left:4px;">✂️ Đã crop</span>
+                </div>
+                <div id="sig-orig-viewport" class="sig-viewport">
+                  <div id="sig-orig-stage" class="sig-stage-layer" style="display:none;">
+                    <img id="sig-preview-orig" src="" alt="">
+                  </div>
+                  <div id="sig-crop-overlay" style="display:none; position:absolute; inset:0; pointer-events:none;">
+                    <div id="sig-mask-top" class="sig-crop-mask"></div>
+                    <div id="sig-mask-bottom" class="sig-crop-mask"></div>
+                    <div id="sig-mask-left" class="sig-crop-mask"></div>
+                    <div id="sig-mask-right" class="sig-crop-mask"></div>
+                    <div id="sig-crop-box" class="sig-crop-box" style="pointer-events:auto;">
+                      <div id="sig-crop-dim-badge" class="sig-crop-dim-badge">0 × 0 px</div>
+                      <div class="sig-crop-handle" data-dir="nw"></div>
+                      <div class="sig-crop-handle" data-dir="n"></div>
+                      <div class="sig-crop-handle" data-dir="ne"></div>
+                      <div class="sig-crop-handle" data-dir="e"></div>
+                      <div class="sig-crop-handle" data-dir="se"></div>
+                      <div class="sig-crop-handle" data-dir="s"></div>
+                      <div class="sig-crop-handle" data-dir="sw"></div>
+                      <div class="sig-crop-handle" data-dir="w"></div>
+                    </div>
+                  </div>
+                  <span id="sig-orig-empty" style="position:absolute; inset:0; display:flex; align-items:center; justify-content:center; color:#94a3b8; font-size:0.82rem; pointer-events:none;">Chưa có ảnh</span>
                 </div>
               </div>
               <div style="border:1px solid #bfdbfe; border-radius:10px; padding:12px; background:#eff6ff; text-align:center;">
                 <div style="font-size:0.78rem; font-weight:700; color:#1d4ed8; margin-bottom:8px;">SAU TÁCH NỀN &amp; RESIZE <span id="sig-out-dim" style="font-weight:600; color:#047857;"></span></div>
-                <div id="sig-out-stage" style="min-height:220px; display:flex; align-items:center; justify-content:center; background:#ffffff; border:1px solid #93c5fd; border-radius:8px; padding:8px; overflow:hidden;">
-                  <img id="sig-preview-out" src="" alt="" style="max-width:100%; max-height:260px; display:none; object-fit:contain;">
-                  <span id="sig-out-empty" style="color:#94a3b8; font-size:0.82rem;">Chưa có kết quả</span>
+                <div id="sig-out-stage" class="sig-viewport" style="border:1px solid #93c5fd;">
+                  <div id="sig-out-layer" class="sig-stage-layer" style="display:none;">
+                    <img id="sig-preview-out" src="" alt="">
+                  </div>
+                  <span id="sig-out-empty" style="position:absolute; inset:0; display:flex; align-items:center; justify-content:center; color:#94a3b8; font-size:0.82rem; pointer-events:none;">Chưa có kết quả</span>
                 </div>
               </div>
             </div>
@@ -11270,7 +11373,6 @@ ORDER BY t.ord;`;
     }
 
     function renderPagination() {
-      const infoEl = document.getElementById('danhba-page-info');
       const showingEl = document.getElementById('danhba-info-showing');
       const totalEl = document.getElementById('danhba-info-total');
       const navContainer = document.getElementById('danhba-page-nav-btns');
@@ -11279,304 +11381,27 @@ ORDER BY t.ord;`;
       const total = danhBaState.filteredStaff.length;
       const totalPages = Math.ceil(total / danhBaState.pageSize) || 1;
       const cur = danhBaState.currentPage;
-
       const start = total === 0 ? 0 : (cur - 1) * danhBaState.pageSize + 1;
       const end = Math.min(cur * danhBaState.pageSize, total);
 
-      if (showingEl) showingEl.textContent = `${start} - ${end}`;
-      if (totalEl) totalEl.textContent = total.toLocaleString('vi-VN');
+      if (showingEl) showingEl.textContent = total === 0 ? '0' : `${start}–${end}`;
+      if (totalEl) totalEl.textContent = total.toLocaleString();
 
-      let btns = '';
-      btns += `<button class="danhba-page-btn" ${cur === 1 ? 'disabled' : ''} onclick="goToDanhBaPage(1)" title="Trang đầu">«</button>`;
-      btns += `<button class="danhba-page-btn" ${cur === 1 ? 'disabled' : ''} onclick="goToDanhBaPage(${cur - 1})" title="Trang trước">‹</button>`;
-
-      let startP = Math.max(1, cur - 2);
-      let endP = Math.min(totalPages, cur + 2);
-      if (cur <= 3) endP = Math.min(5, totalPages);
-      if (cur >= totalPages - 2) startP = Math.max(1, totalPages - 4);
-
-      for (let p = startP; p <= endP; p++) {
-        btns += `<button class="danhba-page-btn ${p === cur ? 'active' : ''}" onclick="goToDanhBaPage(${p})">${p}</button>`;
+      let btns = `<button class="page-btn" ${cur <= 1 ? 'disabled' : ''} onclick="goToDanhBaPage(${cur - 1})">‹</button>`;
+      for (let p = 1; p <= totalPages; p++) {
+        if (p === 1 || p === totalPages || Math.abs(p - cur) <= 2) {
+          btns += `<button class="page-btn ${p === cur ? 'active' : ''}" onclick="goToDanhBaPage(${p})">${p}</button>`;
+        } else if (Math.abs(p - cur) === 3) {
+          btns += `<span style="padding:0 4px; color:#94a3b8;">...</span>`;
+        }
       }
-
-      btns += `<button class="danhba-page-btn" ${cur === totalPages ? 'disabled' : ''} onclick="goToDanhBaPage(${cur + 1})" title="Trang sau">›</button>`;
-      btns += `<button class="danhba-page-btn" ${cur === totalPages ? 'disabled' : ''} onclick="goToDanhBaPage(${totalPages})" title="Trang cuối">»</button>`;
-
+      btns += `<button class="page-btn" ${cur >= totalPages ? 'disabled' : ''} onclick="goToDanhBaPage(${cur + 1})">›</button>`;
       navContainer.innerHTML = btns;
     }
 
     function goToDanhBaPage(page) {
-      const total = danhBaState.filteredStaff.length;
-      const totalPages = Math.ceil(total / danhBaState.pageSize) || 1;
-      if (page < 1) page = 1;
-      if (page > totalPages) page = totalPages;
       danhBaState.currentPage = page;
-      renderCurrentView();
-      renderPagination();
-      
-      const wrap = document.getElementById('danhba-view-table-wrap');
-      if (wrap) wrap.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-    }
-
-    function copyPhoneNumber(phone, event) {
-      if (event) {
-        event.preventDefault();
-        event.stopPropagation();
-      }
-      if (!phone) return;
-      navigator.clipboard.writeText(phone).then(() => {
-        showGlobalToast(`📋 Đã sao chép số: ${phone}`);
-      }).catch(() => {
-        showGlobalToast(`📞 Số điện thoại: ${phone}`);
-      });
-    }
-
-    function showGlobalToast(msg) {
-      const toast = document.getElementById('cntt-toast');
-      const toastMsg = document.getElementById('cntt-toast-msg');
-      if (toast && toastMsg) {
-        toastMsg.textContent = msg;
-        toast.classList.add('show');
-        setTimeout(() => toast.classList.remove('show'), 3500);
-      } else {
-        alert(msg);
-      }
-    }
-
-    /* STAFF MODAL (ADD / EDIT) */
-    function openStaffModal(staffId = null) {
-      const modal = document.getElementById('danhba-modal-staff');
-      const title = document.getElementById('staff-modal-title');
-      const icon = document.getElementById('staff-modal-icon');
-      const formId = document.getElementById('staff-form-id');
-      const formName = document.getElementById('staff-form-name');
-      const formRole = document.getElementById('staff-form-role');
-      const formDept = document.getElementById('staff-form-dept');
-      const formGroup = document.getElementById('staff-form-group');
-      const formP1 = document.getElementById('staff-form-phone1');
-      const formP2 = document.getElementById('staff-form-phone2');
-      const errBox = document.getElementById('staff-form-error');
-
-      if (errBox) errBox.style.display = 'none';
-
-      if (staffId) {
-        const s = danhBaState.staff.find(x => String(x.id) === String(staffId));
-        if (s) {
-          if (title) title.textContent = 'Chỉnh Sửa Thông Tin Cán Bộ';
-          if (icon) icon.textContent = '✏️';
-          formId.value = s.id;
-          formName.value = s.name || '';
-          formRole.value = s.role || '';
-          formDept.value = s.dept || '';
-          formGroup.value = s.group || 'I. CÁC PHÒNG CHỨC NĂNG';
-          formP1.value = s.phone1 || '';
-          formP2.value = s.phone2 || '';
-        }
-      } else {
-        if (title) title.textContent = 'Thêm Mới Cán Bộ Nhân Viên';
-        if (icon) icon.textContent = '➕';
-        formId.value = '';
-        formName.value = '';
-        formRole.value = '';
-        formDept.value = danhBaState.filterDept || '';
-        formGroup.value = danhBaState.filterGroup || 'I. CÁC PHÒNG CHỨC NĂNG';
-        formP1.value = '';
-        formP2.value = '';
-      }
-
-      if (modal) modal.style.display = 'flex';
-      setTimeout(() => formName.focus(), 100);
-    }
-
-    function closeStaffModal() {
-      const modal = document.getElementById('danhba-modal-staff');
-      if (modal) modal.style.display = 'none';
-    }
-
-    function onStaffDeptChange() {
-      const deptName = (document.getElementById('staff-form-dept').value || '').trim();
-      const d = danhBaState.departments.find(x => x.name.toLowerCase() === deptName.toLowerCase());
-      if (d && d.group) {
-        const grpEl = document.getElementById('staff-form-group');
-        if (grpEl) grpEl.value = d.group;
-      }
-    }
-
-    async function submitStaffForm() {
-      const formId = document.getElementById('staff-form-id').value;
-      const name = (document.getElementById('staff-form-name').value || '').trim();
-      const role = (document.getElementById('staff-form-role').value || '').trim();
-      const dept = (document.getElementById('staff-form-dept').value || '').trim();
-      const group = document.getElementById('staff-form-group').value;
-      const phone1 = (document.getElementById('staff-form-phone1').value || '').trim();
-      const phone2 = (document.getElementById('staff-form-phone2').value || '').trim();
-      const errBox = document.getElementById('staff-form-error');
-      const btn = document.getElementById('btn-save-staff');
-
-      if (!name) {
-        if (errBox) { errBox.textContent = 'Vui lòng nhập Họ và Tên cán bộ!'; errBox.style.display = 'block'; }
-        return;
-      }
-      if (!dept) {
-        if (errBox) { errBox.textContent = 'Vui lòng chọn hoặc nhập Khoa / Phòng!'; errBox.style.display = 'block'; }
-        return;
-      }
-
-      btn.disabled = true;
-      btn.textContent = '⏳ Đang lưu & đẩy lên GitHub...';
-
-      try {
-        const token = safeStorageGet('danhba_github_token') || '';
-        const action = formId ? 'danh-ba-update' : 'danh-ba-add';
-        const payload = { id: formId, name, role, dept, group, phone1, phone2 };
-
-        const res = await fetch(`/api/danh-ba?action=${action}`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-GitHub-Token': token
-          },
-          body: JSON.stringify(payload)
-        });
-        const resData = await res.json();
-
-        if (resData && resData.success) {
-          closeStaffModal();
-          showGlobalToast(`✓ ${resData.message}`);
-          
-          if (!formId && resData.member) {
-            // Thêm mới: Đưa lên đầu danh sách (unshift) để người dùng thấy ngay trên trang 1
-            resData.member._is_new = true;
-            danhBaState.staff.unshift(resData.member);
-            danhBaState.isLoaded = true;
-            
-            // Xóa bộ lọc và ô tìm kiếm để hiển thị ngay cán bộ vừa thêm
-            danhBaState.searchTerm = '';
-            danhBaState.filterGroup = '';
-            danhBaState.filterDept = '';
-            const searchInp = document.getElementById('danhba-search-input');
-            if (searchInp) searchInp.value = '';
-            const grpFilter = document.getElementById('danhba-filter-group');
-            if (grpFilter) grpFilter.value = '';
-            const deptFilter = document.getElementById('danhba-filter-dept');
-            if (deptFilter) deptFilter.value = '';
-            
-            danhBaState.currentPage = 1;
-            setDanhBaView('table');
-            applyDanhBaFilters();
-            
-            const kpi = document.getElementById('kpi-total-staff');
-            if (kpi) kpi.textContent = danhBaState.staff.length.toLocaleString('vi-VN');
-          } else if (formId && resData.member) {
-            const idx = danhBaState.staff.findIndex(x => String(x.id) === String(formId));
-            if (idx !== -1) {
-              resData.member._is_new = true;
-              danhBaState.staff[idx] = resData.member;
-            }
-            applyDanhBaFilters();
-          } else {
-            await loadDanhBaData(false);
-          }
-        } else {
-          if (errBox) { errBox.textContent = resData.error || 'Lỗi khi lưu dữ liệu!'; errBox.style.display = 'block'; }
-        }
-      } catch (err) {
-        if (errBox) { errBox.textContent = 'Lỗi kết nối máy chủ: ' + err.message; errBox.style.display = 'block'; }
-      } finally {
-        btn.disabled = false;
-        btn.textContent = '💾 Lưu Cán Bộ';
-      }
-    }
-
-    async function confirmDeleteStaff(staffId, staffName) {
-      if (!confirm(`Bạn có chắc chắn muốn xóa cán bộ "${staffName}" khỏi cơ sở dữ liệu danh bạ không?\n\nThao tác này sẽ tự động cập nhật và đồng bộ lên GitHub.`)) {
-        return;
-      }
-
-      try {
-        const token = safeStorageGet('danhba_github_token') || '';
-        const res = await fetch(`/api/danh-ba?action=danh-ba-delete`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-GitHub-Token': token
-          },
-          body: JSON.stringify({ id: staffId })
-        });
-        const resData = await res.json();
-        if (resData && resData.success) {
-          showGlobalToast(`✓ Đã xóa cán bộ "${staffName}" thành công!`);
-          danhBaState.staff = danhBaState.staff.filter(x => String(x.id) !== String(staffId));
-          const kpi = document.getElementById('kpi-total-staff');
-          if (kpi) kpi.textContent = danhBaState.staff.length.toLocaleString('vi-VN');
-          applyDanhBaFilters();
-        } else {
-          alert('Lỗi: ' + (resData.error || 'Không thể xóa cán bộ'));
-        }
-      } catch (err) {
-        alert('Lỗi kết nối: ' + err.message);
-      }
-    }
-
-    /* HOTLINE MODAL */
-    function openHotlineModal(deptName, currentHotline) {
-      const modal = document.getElementById('danhba-modal-hotline');
-      const deptInp = document.getElementById('hotline-form-dept');
-      const valInp = document.getElementById('hotline-form-val');
-      const errBox = document.getElementById('hotline-form-error');
-
-      if (errBox) errBox.style.display = 'none';
-      if (deptInp) deptInp.value = deptName;
-      if (valInp) valInp.value = currentHotline;
-
-      if (modal) modal.style.display = 'flex';
-      setTimeout(() => valInp.focus(), 100);
-    }
-
-    function closeHotlineModal() {
-      const modal = document.getElementById('danhba-modal-hotline');
-      if (modal) modal.style.display = 'none';
-    }
-
-    async function submitHotlineForm() {
-      const dept = document.getElementById('hotline-form-dept').value;
-      const hotline = (document.getElementById('hotline-form-val').value || '').trim();
-      const errBox = document.getElementById('hotline-form-error');
-
-      try {
-        const token = safeStorageGet('danhba_github_token') || '';
-        const res = await fetch('/api/danh-ba?action=danh-ba-hotline', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-GitHub-Token': token
-          },
-          body: JSON.stringify({ dept, hotline })
-        });
-        const resData = await res.json();
-        if (resData && resData.success) {
-          closeHotlineModal();
-          showGlobalToast(`✓ Đã cập nhật hotline cho khoa "${dept}"`);
-          await loadDanhBaData(true);
-        } else {
-          if (errBox) { errBox.textContent = resData.error || 'Lỗi cập nhật hotline!'; errBox.style.display = 'block'; }
-        }
-      } catch (err) {
-        if (errBox) { errBox.textContent = 'Lỗi kết nối: ' + err.message; errBox.style.display = 'block'; }
-      }
-    }
-
-    /* GITHUB SYNC MODAL */
-    function openGitHubSyncModal() {
-      const modal = document.getElementById('danhba-modal-sync');
-      const resBox = document.getElementById('sync-modal-result');
-      if (resBox) resBox.style.display = 'none';
-      if (modal) modal.style.display = 'flex';
-    }
-
-    function closeGitHubSyncModal() {
-      const modal = document.getElementById('danhba-modal-sync');
-      if (modal) modal.style.display = 'none';
+      renderStaffViews();
     }
 
     async function submitGitHubSync() {
@@ -11922,6 +11747,12 @@ ORDER BY t.ord;`;
     let sigItems = [];
     let sigActiveIndex = -1;
     let sigPasteBound = false;
+    let sigViewerBound = false;
+    let sigZoom = 1;
+    let sigPanX = 0;
+    let sigPanY = 0;
+    let sigCropMode = false;
+    let sigDraftCrop = null;
 
     function initSignatureToolModule() {
       if (!sigPasteBound) {
@@ -11943,7 +11774,12 @@ ORDER BY t.ord;`;
           }
         });
       }
+      if (!sigViewerBound) {
+        sigViewerBound = true;
+        sigBindViewerEvents();
+      }
       sigRenderList();
+      sigUpdateToolbarState();
     }
 
     function sigSetSize(w, h) {
@@ -11985,6 +11821,7 @@ ORDER BY t.ord;`;
               img: img,
               origW: img.naturalWidth,
               origH: img.naturalHeight,
+              crop: null,
               outDataUrl: '',
               outW: 0,
               outH: 0
@@ -11995,7 +11832,7 @@ ORDER BY t.ord;`;
             }
             sigProcessItem(item);
             sigRenderList();
-            sigShowPreview(sigActiveIndex);
+            sigShowPreview(sigActiveIndex, true);
           };
           img.src = ev.target.result;
         };
@@ -12083,14 +11920,19 @@ ORDER BY t.ord;`;
     function sigProcessItem(item) {
       if (!item || !item.img) return;
       const opt = sigGetOptions();
-      const w = item.origW;
-      const h = item.origH;
+      let sx = 0, sy = 0, w = item.origW, h = item.origH;
+      if (item.crop && item.crop.w >= 10 && item.crop.h >= 10) {
+        sx = Math.max(0, Math.min(item.origW - 1, Math.round(item.crop.x)));
+        sy = Math.max(0, Math.min(item.origH - 1, Math.round(item.crop.y)));
+        w = Math.max(10, Math.min(item.origW - sx, Math.round(item.crop.w)));
+        h = Math.max(10, Math.min(item.origH - sy, Math.round(item.crop.h)));
+      }
 
       const workCanvas = document.createElement('canvas');
       workCanvas.width = w;
       workCanvas.height = h;
       const wCtx = workCanvas.getContext('2d', { willReadFrequently: true });
-      wCtx.drawImage(item.img, 0, 0, w, h);
+      wCtx.drawImage(item.img, sx, sy, w, h, 0, 0, w, h);
 
       let cropX = 0, cropY = 0, cropW = w, cropH = h;
 
@@ -12243,9 +12085,9 @@ ORDER BY t.ord;`;
       }
 
       listEl.innerHTML = sigItems.map((it, idx) => `
-        <div class="ranking-item" onclick="sigShowPreview(${idx})" style="${idx === sigActiveIndex ? 'background:#eff6ff; border-color:#93c5fd;' : ''}">
+        <div class="ranking-item" onclick="sigShowPreview(${idx}, true)" style="${idx === sigActiveIndex ? 'background:#eff6ff; border-color:#93c5fd;' : ''}">
           <div class="ranking-name" style="font-size:0.8rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">
-            <span>✍️</span>
+            <span>${it.crop ? '✂️' : '✍️'}</span>
             <span title="${it.name}">${it.name}</span>
           </div>
           <span class="ranking-count-badge" style="font-size:0.72rem; white-space:nowrap;">${it.outW}×${it.outH}</span>
@@ -12253,7 +12095,466 @@ ORDER BY t.ord;`;
       `).join('');
     }
 
-    function sigShowPreview(idx) {
+    function sigUpdateToolbarState() {
+      const hasItem = sigActiveIndex >= 0 && sigActiveIndex < sigItems.length;
+      const it = hasItem ? sigItems[sigActiveIndex] : null;
+      ['btn-sig-zoom-out', 'btn-sig-zoom-in', 'btn-sig-zoom-100', 'btn-sig-zoom-fit', 'btn-sig-rot-ccw', 'btn-sig-rot-cw', 'btn-sig-crop-toggle'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.disabled = !hasItem;
+      });
+      const cropBtn = document.getElementById('btn-sig-crop-toggle');
+      if (cropBtn) cropBtn.classList.toggle('active', sigCropMode);
+      const vp = document.getElementById('sig-orig-viewport');
+      if (vp) vp.classList.toggle('cropping', sigCropMode);
+
+      const showInCrop = (id, show) => {
+        const el = document.getElementById(id);
+        if (el) el.style.display = show ? 'inline-flex' : 'none';
+      };
+      showInCrop('sig-crop-ratio', sigCropMode);
+      showInCrop('btn-sig-crop-apply', sigCropMode);
+      showInCrop('btn-sig-crop-cancel', sigCropMode);
+      showInCrop('btn-sig-crop-reset', hasItem && Boolean(it && it.crop));
+      showInCrop('btn-sig-crop-all', hasItem && sigItems.length > 1 && Boolean(sigCropMode || (it && it.crop)));
+
+      const cropBadge = document.getElementById('sig-crop-badge');
+      if (cropBadge) cropBadge.style.display = (it && it.crop) ? 'inline-block' : 'none';
+    }
+
+    function sigFitView() {
+      if (sigActiveIndex < 0 || sigActiveIndex >= sigItems.length) return;
+      const it = sigItems[sigActiveIndex];
+      const vp = document.getElementById('sig-orig-viewport');
+      if (!vp) return;
+      const vpW = vp.clientWidth || 340;
+      const vpH = vp.clientHeight || 320;
+      const fitZ = Math.min((vpW - 20) / it.origW, (vpH - 20) / it.origH, 2.0);
+      sigZoom = Math.max(0.1, Math.min(8.0, fitZ));
+      sigPanX = (vpW - it.origW * sigZoom) / 2;
+      sigPanY = (vpH - it.origH * sigZoom) / 2;
+      sigRenderTransforms();
+    }
+
+    function sigSetZoom(newZoom, anchorX, anchorY) {
+      if (sigActiveIndex < 0 || sigActiveIndex >= sigItems.length) return;
+      const vp = document.getElementById('sig-orig-viewport');
+      if (!vp) return;
+      const cx = (anchorX !== undefined) ? anchorX : (vp.clientWidth / 2);
+      const cy = (anchorY !== undefined) ? anchorY : (vp.clientHeight / 2);
+      const imgX = (cx - sigPanX) / sigZoom;
+      const imgY = (cy - sigPanY) / sigZoom;
+      sigZoom = Math.max(0.1, Math.min(8.0, newZoom));
+      sigPanX = cx - imgX * sigZoom;
+      sigPanY = cy - imgY * sigZoom;
+      sigRenderTransforms();
+    }
+
+    function sigZoomBy(factor) {
+      sigSetZoom(sigZoom * factor);
+    }
+
+    function sigRenderTransforms() {
+      if (sigActiveIndex < 0 || sigActiveIndex >= sigItems.length) return;
+      const it = sigItems[sigActiveIndex];
+      const origStage = document.getElementById('sig-orig-stage');
+      const outLayer = document.getElementById('sig-out-layer');
+      const outVp = document.getElementById('sig-out-stage');
+      const origVp = document.getElementById('sig-orig-viewport');
+      const zLbl = document.getElementById('sig-zoom-label');
+
+      if (origStage) {
+        origStage.style.transform = `translate(${sigPanX}px, ${sigPanY}px) scale(${sigZoom})`;
+        origStage.classList.toggle('pixelated', sigZoom >= 2);
+      }
+      if (zLbl) {
+        zLbl.textContent = Math.round(sigZoom * 100) + '%';
+      }
+
+      if (outLayer && outVp && origVp && it.outW > 0 && it.outH > 0) {
+        const refW = it.crop ? it.crop.w : it.origW;
+        const refH = it.crop ? it.crop.h : it.origH;
+        const baseFitOrig = Math.min(((origVp.clientWidth || 340) - 20) / it.origW, ((origVp.clientHeight || 320) - 20) / it.origH, 2.0);
+        const zoomRatio = sigZoom / Math.max(0.05, baseFitOrig);
+        const baseFitOut = Math.min(((outVp.clientWidth || 340) - 20) / it.outW, ((outVp.clientHeight || 320) - 20) / it.outH, 2.0);
+        const outZ = Math.max(0.1, Math.min(8.0, baseFitOut * zoomRatio));
+
+        const origCenterX = ((origVp.clientWidth || 340) / 2 - sigPanX) / sigZoom;
+        const origCenterY = ((origVp.clientHeight || 320) / 2 - sigPanY) / sigZoom;
+        const srcX = it.crop ? it.crop.x : 0;
+        const srcY = it.crop ? it.crop.y : 0;
+        const relX = (origCenterX - srcX) / Math.max(1, refW);
+        const relY = (origCenterY - srcY) / Math.max(1, refH);
+
+        const outPanX = (outVp.clientWidth || 340) / 2 - (relX * it.outW) * outZ;
+        const outPanY = (outVp.clientHeight || 320) / 2 - (relY * it.outH) * outZ;
+
+        outLayer.style.transform = `translate(${outPanX}px, ${outPanY}px) scale(${outZ})`;
+        outLayer.classList.toggle('pixelated', outZ >= 2);
+      }
+
+      sigRenderCropOverlay();
+    }
+
+    function sigGetAspectRatio() {
+      const mode = document.getElementById('sig-crop-ratio')?.value || 'free';
+      if (mode === '1:1') return 1;
+      if (mode === '2:1') return 2;
+      if (mode === '3:1') return 3;
+      if (mode === 'target') {
+        const opt = sigGetOptions();
+        return opt.targetW / Math.max(1, opt.targetH);
+      }
+      return 0;
+    }
+
+    function sigClampCrop(c, imgW, imgH) {
+      let x = Math.round(c.x);
+      let y = Math.round(c.y);
+      let w = Math.max(10, Math.round(c.w));
+      let h = Math.max(10, Math.round(c.h));
+      if (w > imgW) w = imgW;
+      if (h > imgH) h = imgH;
+      if (x < 0) x = 0;
+      if (y < 0) y = 0;
+      if (x + w > imgW) x = Math.max(0, imgW - w);
+      if (y + h > imgH) y = Math.max(0, imgH - h);
+      return { x, y, w, h };
+    }
+
+    function sigToggleCropMode() {
+      if (sigActiveIndex < 0 || sigActiveIndex >= sigItems.length) return;
+      if (sigCropMode) {
+        sigCancelCrop();
+        return;
+      }
+      const it = sigItems[sigActiveIndex];
+      sigCropMode = true;
+      if (it.crop) {
+        sigDraftCrop = { ...it.crop };
+      } else {
+        const padX = Math.round(it.origW * 0.1);
+        const padY = Math.round(it.origH * 0.1);
+        sigDraftCrop = sigClampCrop({
+          x: padX,
+          y: padY,
+          w: Math.max(20, it.origW - padX * 2),
+          h: Math.max(20, it.origH - padY * 2)
+        }, it.origW, it.origH);
+        sigOnCropRatioChange();
+      }
+      sigUpdateToolbarState();
+      sigRenderCropOverlay();
+    }
+
+    function sigOnCropRatioChange() {
+      if (!sigCropMode || !sigDraftCrop || sigActiveIndex < 0) return;
+      const ratio = sigGetAspectRatio();
+      if (ratio > 0) {
+        const it = sigItems[sigActiveIndex];
+        let newH = Math.round(sigDraftCrop.w / ratio);
+        if (sigDraftCrop.y + newH > it.origH) {
+          newH = it.origH - sigDraftCrop.y;
+          sigDraftCrop.w = Math.round(newH * ratio);
+        }
+        sigDraftCrop.h = Math.max(10, newH);
+        sigDraftCrop = sigClampCrop(sigDraftCrop, it.origW, it.origH);
+      }
+      sigRenderCropOverlay();
+    }
+
+    function sigRenderCropOverlay() {
+      const overlay = document.getElementById('sig-crop-overlay');
+      const vp = document.getElementById('sig-orig-viewport');
+      if (!overlay || !vp) return;
+      if (!sigCropMode || !sigDraftCrop || sigActiveIndex < 0) {
+        overlay.style.display = 'none';
+        return;
+      }
+      overlay.style.display = 'block';
+      const vpW = vp.clientWidth || 340;
+      const vpH = vp.clientHeight || 320;
+      const sx = sigPanX + sigDraftCrop.x * sigZoom;
+      const sy = sigPanY + sigDraftCrop.y * sigZoom;
+      const sw = sigDraftCrop.w * sigZoom;
+      const sh = sigDraftCrop.h * sigZoom;
+
+      const box = document.getElementById('sig-crop-box');
+      const badge = document.getElementById('sig-crop-dim-badge');
+      if (box) {
+        box.style.left = sx + 'px';
+        box.style.top = sy + 'px';
+        box.style.width = sw + 'px';
+        box.style.height = sh + 'px';
+      }
+      if (badge) {
+        badge.textContent = `X:${sigDraftCrop.x}, Y:${sigDraftCrop.y} • ${sigDraftCrop.w} × ${sigDraftCrop.h} px`;
+      }
+
+      const mTop = document.getElementById('sig-mask-top');
+      const mBot = document.getElementById('sig-mask-bottom');
+      const mLeft = document.getElementById('sig-mask-left');
+      const mRight = document.getElementById('sig-mask-right');
+      const clampH = (v) => Math.max(0, v);
+      if (mTop) { mTop.style.left = '0px'; mTop.style.top = '0px'; mTop.style.width = vpW + 'px'; mTop.style.height = clampH(sy) + 'px'; }
+      if (mBot) { mBot.style.left = '0px'; mBot.style.top = Math.max(0, sy + sh) + 'px'; mBot.style.width = vpW + 'px'; mBot.style.height = clampH(vpH - (sy + sh)) + 'px'; }
+      if (mLeft) { mLeft.style.left = '0px'; mLeft.style.top = Math.max(0, sy) + 'px'; mLeft.style.width = clampH(sx) + 'px'; mLeft.style.height = clampH(sh) + 'px'; }
+      if (mRight) { mRight.style.left = Math.max(0, sx + sw) + 'px'; mRight.style.top = Math.max(0, sy) + 'px'; mRight.style.width = clampH(vpW - (sx + sw)) + 'px'; mRight.style.height = clampH(sh) + 'px'; }
+    }
+
+    function sigApplyCrop() {
+      if (!sigCropMode || !sigDraftCrop || sigActiveIndex < 0) return;
+      const it = sigItems[sigActiveIndex];
+      it.crop = sigClampCrop(sigDraftCrop, it.origW, it.origH);
+      sigCropMode = false;
+      sigDraftCrop = null;
+      sigProcessItem(it);
+      sigShowPreview(sigActiveIndex, false);
+      if (typeof showMiniToast === 'function') {
+        showMiniToast(`✂️ Đã cắt vùng ảnh ${it.crop.w}×${it.crop.h} px và xử lý tách nền!`);
+      }
+    }
+
+    function sigCancelCrop() {
+      sigCropMode = false;
+      sigDraftCrop = null;
+      sigUpdateToolbarState();
+      sigRenderCropOverlay();
+    }
+
+    function sigClearCrop() {
+      if (sigActiveIndex < 0 || sigActiveIndex >= sigItems.length) return;
+      const it = sigItems[sigActiveIndex];
+      it.crop = null;
+      sigCropMode = false;
+      sigDraftCrop = null;
+      sigProcessItem(it);
+      sigShowPreview(sigActiveIndex, true);
+    }
+
+    function sigApplyCropToAll() {
+      if (sigActiveIndex < 0 || sigActiveIndex >= sigItems.length) return;
+      const srcCrop = sigCropMode && sigDraftCrop ? sigDraftCrop : sigItems[sigActiveIndex].crop;
+      if (!srcCrop) return;
+      sigItems.forEach(item => {
+        item.crop = sigClampCrop(srcCrop, item.origW, item.origH);
+        sigProcessItem(item);
+      });
+      sigCropMode = false;
+      sigDraftCrop = null;
+      sigShowPreview(sigActiveIndex, false);
+      if (typeof showMiniToast === 'function') {
+        showMiniToast(`📑 Đã áp dụng vùng crop cho tất cả ${sigItems.length} ảnh!`);
+      }
+    }
+
+    function sigRotateActive(deg) {
+      if (sigActiveIndex < 0 || sigActiveIndex >= sigItems.length) return;
+      const it = sigItems[sigActiveIndex];
+      const rad = (deg * Math.PI) / 180;
+      const newW = it.origH;
+      const newH = it.origW;
+      const c = document.createElement('canvas');
+      c.width = newW;
+      c.height = newH;
+      const ctx = c.getContext('2d');
+      ctx.translate(newW / 2, newH / 2);
+      ctx.rotate(rad);
+      ctx.drawImage(it.img, -it.origW / 2, -it.origH / 2);
+
+      const newDataUrl = c.toDataURL('image/png');
+      const newImg = new Image();
+      newImg.onload = () => {
+        it.img = newImg;
+        it.origSrc = newDataUrl;
+        it.origW = newW;
+        it.origH = newH;
+        it.crop = null;
+        sigCropMode = false;
+        sigDraftCrop = null;
+        sigProcessItem(it);
+        sigShowPreview(sigActiveIndex, true);
+      };
+      newImg.src = newDataUrl;
+    }
+
+    function sigBindViewerEvents() {
+      const origVp = document.getElementById('sig-orig-viewport');
+      const outVp = document.getElementById('sig-out-stage');
+
+      const onWheel = (e, isOut) => {
+        if (sigActiveIndex < 0 || sigActiveIndex >= sigItems.length) return;
+        e.preventDefault();
+        const factor = e.deltaY < 0 ? 1.15 : (1 / 1.15);
+        if (!isOut && origVp) {
+          const rect = origVp.getBoundingClientRect();
+          sigSetZoom(sigZoom * factor, e.clientX - rect.left, e.clientY - rect.top);
+        } else {
+          sigSetZoom(sigZoom * factor);
+        }
+      };
+      if (origVp) origVp.addEventListener('wheel', (e) => onWheel(e, false), { passive: false });
+      if (outVp) outVp.addEventListener('wheel', (e) => onWheel(e, true), { passive: false });
+
+      let dragAction = null;
+      let dragStartX = 0, dragStartY = 0;
+      let startPanX = 0, startPanY = 0;
+      let startCrop = null;
+      let dragDir = '';
+
+      if (origVp) {
+        origVp.addEventListener('pointerdown', (e) => {
+          if (sigActiveIndex < 0 || sigActiveIndex >= sigItems.length) return;
+          const it = sigItems[sigActiveIndex];
+          const rect = origVp.getBoundingClientRect();
+          const mx = e.clientX - rect.left;
+          const my = e.clientY - rect.top;
+
+          if (sigCropMode) {
+            const handle = e.target.closest('.sig-crop-handle');
+            const insideBox = e.target.closest('#sig-crop-box');
+            dragStartX = mx;
+            dragStartY = my;
+            if (handle) {
+              dragAction = 'crop-resize';
+              dragDir = handle.getAttribute('data-dir');
+              startCrop = { ...sigDraftCrop };
+            } else if (insideBox) {
+              dragAction = 'crop-move';
+              startCrop = { ...sigDraftCrop };
+            } else {
+              dragAction = 'crop-draw';
+              const ix = Math.max(0, Math.min(it.origW - 1, (mx - sigPanX) / sigZoom));
+              const iy = Math.max(0, Math.min(it.origH - 1, (my - sigPanY) / sigZoom));
+              startCrop = { x: ix, y: iy };
+              sigDraftCrop = { x: Math.round(ix), y: Math.round(iy), w: 10, h: 10 };
+              sigRenderCropOverlay();
+            }
+            origVp.setPointerCapture(e.pointerId);
+            return;
+          }
+
+          dragAction = 'pan';
+          dragStartX = e.clientX;
+          dragStartY = e.clientY;
+          startPanX = sigPanX;
+          startPanY = sigPanY;
+          origVp.classList.add('panning');
+          origVp.setPointerCapture(e.pointerId);
+        });
+
+        origVp.addEventListener('pointermove', (e) => {
+          if (!dragAction || sigActiveIndex < 0) return;
+          const it = sigItems[sigActiveIndex];
+          const rect = origVp.getBoundingClientRect();
+          const mx = e.clientX - rect.left;
+          const my = e.clientY - rect.top;
+
+          if (dragAction === 'pan') {
+            sigPanX = startPanX + (e.clientX - dragStartX);
+            sigPanY = startPanY + (e.clientY - dragStartY);
+            sigRenderTransforms();
+            return;
+          }
+
+          const dxImg = (mx - dragStartX) / sigZoom;
+          const dyImg = (my - dragStartY) / sigZoom;
+          const ratio = sigGetAspectRatio();
+
+          if (dragAction === 'crop-move') {
+            sigDraftCrop = sigClampCrop({
+              x: startCrop.x + dxImg,
+              y: startCrop.y + dyImg,
+              w: startCrop.w,
+              h: startCrop.h
+            }, it.origW, it.origH);
+            sigRenderCropOverlay();
+          } else if (dragAction === 'crop-draw') {
+            const curX = Math.max(0, Math.min(it.origW, (mx - sigPanX) / sigZoom));
+            const curY = Math.max(0, Math.min(it.origH, (my - sigPanY) / sigZoom));
+            let x = Math.min(startCrop.x, curX);
+            let y = Math.min(startCrop.y, curY);
+            let w = Math.max(10, Math.abs(curX - startCrop.x));
+            let h = Math.max(10, Math.abs(curY - startCrop.y));
+            if (ratio > 0) h = Math.max(10, w / ratio);
+            sigDraftCrop = sigClampCrop({ x, y, w, h }, it.origW, it.origH);
+            sigRenderCropOverlay();
+          } else if (dragAction === 'crop-resize') {
+            let { x, y, w, h } = startCrop;
+            if (dragDir.includes('e')) w = Math.max(10, startCrop.w + dxImg);
+            if (dragDir.includes('s')) h = Math.max(10, startCrop.h + dyImg);
+            if (dragDir.includes('w')) {
+              const newX = Math.min(startCrop.x + startCrop.w - 10, startCrop.x + dxImg);
+              w = startCrop.x + startCrop.w - newX;
+              x = newX;
+            }
+            if (dragDir.includes('n')) {
+              const newY = Math.min(startCrop.y + startCrop.h - 10, startCrop.y + dyImg);
+              h = startCrop.y + startCrop.h - newY;
+              y = newY;
+            }
+            if (ratio > 0) {
+              if (dragDir === 'n' || dragDir === 's') w = h * ratio;
+              else h = w / ratio;
+            }
+            sigDraftCrop = sigClampCrop({ x, y, w, h }, it.origW, it.origH);
+            sigRenderCropOverlay();
+          }
+        });
+
+        const endOrigDrag = (e) => {
+          if (!dragAction) return;
+          dragAction = null;
+          origVp.classList.remove('panning');
+          try { origVp.releasePointerCapture(e.pointerId); } catch (_) {}
+        };
+        origVp.addEventListener('pointerup', endOrigDrag);
+        origVp.addEventListener('pointercancel', endOrigDrag);
+      }
+
+      if (outVp) {
+        let outPanning = false, oStartX = 0, oStartY = 0, oPanX = 0, oPanY = 0;
+        outVp.addEventListener('pointerdown', (e) => {
+          if (sigActiveIndex < 0) return;
+          outPanning = true;
+          oStartX = e.clientX; oStartY = e.clientY;
+          oPanX = sigPanX; oPanY = sigPanY;
+          outVp.classList.add('panning');
+          outVp.setPointerCapture(e.pointerId);
+        });
+        outVp.addEventListener('pointermove', (e) => {
+          if (!outPanning) return;
+          sigPanX = oPanX + (e.clientX - oStartX);
+          sigPanY = oPanY + (e.clientY - oStartY);
+          sigRenderTransforms();
+        });
+        const endOutPan = (e) => {
+          if (!outPanning) return;
+          outPanning = false;
+          outVp.classList.remove('panning');
+          try { outVp.releasePointerCapture(e.pointerId); } catch (_) {}
+        };
+        outVp.addEventListener('pointerup', endOutPan);
+        outVp.addEventListener('pointercancel', endOutPan);
+      }
+
+      window.addEventListener('keydown', (e) => {
+        const page = document.getElementById('page-task-17');
+        if (!page || !page.classList.contains('active') || !sigCropMode || !sigDraftCrop) return;
+        const tag = (e.target && e.target.tagName) ? e.target.tagName.toUpperCase() : '';
+        if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+        const it = sigItems[sigActiveIndex];
+        if (!it) return;
+        const step = e.shiftKey ? 10 : 1;
+        if (e.key === 'Enter') { e.preventDefault(); sigApplyCrop(); }
+        else if (e.key === 'Escape') { e.preventDefault(); sigCancelCrop(); }
+        else if (e.key === 'ArrowLeft') { e.preventDefault(); sigDraftCrop = sigClampCrop({ ...sigDraftCrop, x: sigDraftCrop.x - step }, it.origW, it.origH); sigRenderCropOverlay(); }
+        else if (e.key === 'ArrowRight') { e.preventDefault(); sigDraftCrop = sigClampCrop({ ...sigDraftCrop, x: sigDraftCrop.x + step }, it.origW, it.origH); sigRenderCropOverlay(); }
+        else if (e.key === 'ArrowUp') { e.preventDefault(); sigDraftCrop = sigClampCrop({ ...sigDraftCrop, y: sigDraftCrop.y - step }, it.origW, it.origH); sigRenderCropOverlay(); }
+        else if (e.key === 'ArrowDown') { e.preventDefault(); sigDraftCrop = sigClampCrop({ ...sigDraftCrop, y: sigDraftCrop.y + step }, it.origW, it.origH); sigRenderCropOverlay(); }
+      });
+    }
+
+    function sigShowPreview(idx, resetFit) {
       if (idx < 0 || idx >= sigItems.length) return;
       sigActiveIndex = idx;
       const it = sigItems[idx];
@@ -12261,6 +12562,8 @@ ORDER BY t.ord;`;
 
       const origImg = document.getElementById('sig-preview-orig');
       const outImg = document.getElementById('sig-preview-out');
+      const origStage = document.getElementById('sig-orig-stage');
+      const outLayer = document.getElementById('sig-out-layer');
       const origEmpty = document.getElementById('sig-orig-empty');
       const outEmpty = document.getElementById('sig-out-empty');
       const origDim = document.getElementById('sig-orig-dim');
@@ -12268,13 +12571,16 @@ ORDER BY t.ord;`;
       const infoEl = document.getElementById('sig-preview-info');
       const stageEl = document.getElementById('sig-out-stage');
 
-      if (origImg) { origImg.src = it.origSrc; origImg.style.display = 'block'; }
+      if (origImg) { origImg.src = it.origSrc; origImg.style.width = it.origW + 'px'; origImg.style.height = it.origH + 'px'; }
+      if (origStage) origStage.style.display = 'block';
       if (origEmpty) origEmpty.style.display = 'none';
-      if (outImg) { outImg.src = it.outDataUrl; outImg.style.display = 'block'; }
+      if (outImg) { outImg.src = it.outDataUrl; outImg.style.width = it.outW + 'px'; outImg.style.height = it.outH + 'px'; }
+      if (outLayer) outLayer.style.display = 'block';
       if (outEmpty) outEmpty.style.display = 'none';
       if (origDim) origDim.textContent = `(${it.origW} × ${it.origH} px)`;
       if (outDim) outDim.textContent = `(${it.outW} × ${it.outH} px)`;
-      if (infoEl) infoEl.textContent = `File: ${it.name} • Gốc ${it.origW}×${it.origH} px ➔ Xuất ${it.outW}×${it.outH} px`;
+      const cropInfo = it.crop ? ` • Crop: ${it.crop.w}×${it.crop.h} px` : '';
+      if (infoEl) infoEl.textContent = `File: ${it.name} • Gốc ${it.origW}×${it.origH} px${cropInfo} ➔ Xuất ${it.outW}×${it.outH} px`;
       if (stageEl) {
         if (opt.bgMode === 'transparent') {
           stageEl.style.backgroundImage = 'linear-gradient(45deg, #e2e8f0 25%, transparent 25%), linear-gradient(-45deg, #e2e8f0 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #e2e8f0 75%), linear-gradient(-45deg, transparent 75%, #e2e8f0 75%)';
@@ -12286,26 +12592,42 @@ ORDER BY t.ord;`;
         }
       }
       sigRenderList();
+      sigUpdateToolbarState();
+      if (resetFit) {
+        requestAnimationFrame(() => sigFitView());
+      } else {
+        sigRenderTransforms();
+      }
     }
 
     function sigClearAll() {
       sigItems = [];
       sigActiveIndex = -1;
+      sigCropMode = false;
+      sigDraftCrop = null;
       const origImg = document.getElementById('sig-preview-orig');
       const outImg = document.getElementById('sig-preview-out');
+      const origStage = document.getElementById('sig-orig-stage');
+      const outLayer = document.getElementById('sig-out-layer');
       const origEmpty = document.getElementById('sig-orig-empty');
       const outEmpty = document.getElementById('sig-out-empty');
       const origDim = document.getElementById('sig-orig-dim');
       const outDim = document.getElementById('sig-out-dim');
       const infoEl = document.getElementById('sig-preview-info');
-      if (origImg) { origImg.src = ''; origImg.style.display = 'none'; }
-      if (outImg) { outImg.src = ''; outImg.style.display = 'none'; }
-      if (origEmpty) origEmpty.style.display = 'inline';
-      if (outEmpty) outEmpty.style.display = 'inline';
+      const zLbl = document.getElementById('sig-zoom-label');
+      if (origImg) origImg.src = '';
+      if (outImg) outImg.src = '';
+      if (origStage) origStage.style.display = 'none';
+      if (outLayer) outLayer.style.display = 'none';
+      if (origEmpty) origEmpty.style.display = 'flex';
+      if (outEmpty) outEmpty.style.display = 'flex';
       if (origDim) origDim.textContent = '';
       if (outDim) outDim.textContent = '';
-      if (infoEl) infoEl.textContent = 'Chưa chọn ảnh xem trước';
+      if (zLbl) zLbl.textContent = '100%';
+      if (infoEl) infoEl.textContent = 'Chưa chọn ảnh xem trước • Lăn chuột để Zoom, kéo để Pan';
       sigRenderList();
+      sigUpdateToolbarState();
+      sigRenderCropOverlay();
     }
 
     function sigDownloadCurrent() {
