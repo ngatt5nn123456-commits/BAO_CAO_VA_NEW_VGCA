@@ -4644,9 +4644,16 @@ HTML_PAGE = """<!DOCTYPE html>
               <span class="folder-icon">📂</span>
               <span class="folder-title">NHÓM CKS & MAIL CÔNG VỤ</span>
             </div>
-            <span class="folder-badge badge-cks">5 tác vụ</span>
+            <span class="folder-badge badge-cks">6 tác vụ</span>
           </div>
           <ul class="tree-children-list sidebar-menu">
+            <li data-task="17" onclick="switchTask(17)" class="tree-child-item">
+              <div class="nav-icon">✍️</div>
+              <div class="nav-text">
+                <span class="nav-title">Tách Nền &amp; Resize Chữ Ký</span>
+                <span class="nav-desc">Nền trắng / Trong suốt &amp; Resize px</span>
+              </div>
+            </li>
             <li data-task="1" onclick="switchTask(1)" class="tree-child-item">
               <div class="nav-icon">🎯</div>
               <div class="nav-text">
@@ -6403,6 +6410,181 @@ HTML_PAGE = """<!DOCTYPE html>
         </div>
       </div>
 
+      <!-- ==========================================
+           TÁC VỤ 17: TÁCH NỀN & RESIZE CHỮ KÝ (PIXEL)
+           ========================================== -->
+      <div id="page-task-17" class="page">
+        <div class="tracker-card" style="margin-bottom:16px;">
+          <div class="tracker-header-box" style="margin-bottom:14px;">
+            <div class="tracker-title-box">
+              <h2>✍️ Tách Nền &amp; Resize Ảnh Chữ Ký Theo Pixel</h2>
+              <p>Xử lý trực tiếp trên trình duyệt: khử bóng giấy, tách nền trắng tinh khiết (#FFFFFF) hoặc trong suốt (PNG), tự cắt viền và đổi kích thước pixel hàng loạt</p>
+            </div>
+            <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+              <button type="button" class="btn btn-secondary" onclick="sigClearAll()" style="padding:8px 14px; font-size:0.84rem;">
+                🗑️ Xóa Danh Sách
+              </button>
+              <button type="button" class="btn" id="btn-sig-download-current" onclick="sigDownloadCurrent()" disabled style="width:auto; padding:8px 14px; font-size:0.84rem; background:#2563eb;">
+                ⬇️ Tải Ảnh Đang Xem
+              </button>
+              <button type="button" class="btn" id="btn-sig-download-zip" onclick="sigDownloadAllZip()" disabled style="width:auto; padding:8px 14px; font-size:0.84rem; background:linear-gradient(135deg, #059669 0%, #047857 100%);">
+                📦 Tải Tất Cả (.ZIP)
+              </button>
+            </div>
+          </div>
+
+          <!-- VÙNG CHỌN / KÉO THẢ / DÁN ẢNH -->
+          <div id="sig-drop-zone" onclick="document.getElementById('sig-file-input').click()"
+               ondragover="event.preventDefault(); this.style.borderColor='#2563eb'; this.style.background='#eff6ff';"
+               ondragleave="this.style.borderColor='#cbd5e1'; this.style.background='#f8fafc';"
+               ondrop="sigHandleDrop(event)"
+               style="border:2px dashed #cbd5e1; border-radius:12px; padding:20px; text-align:center; background:#f8fafc; cursor:pointer; transition:all 0.15s; margin-bottom:16px;">
+            <input type="file" id="sig-file-input" accept="image/*" multiple style="display:none;" onchange="sigHandleFiles(this.files)">
+            <div style="font-size:1.6rem; margin-bottom:4px;">🖼️</div>
+            <div style="font-weight:700; color:#1e293b; font-size:0.92rem;">Nhấp để chọn 1 hoặc nhiều ảnh chữ ký, kéo thả vào đây, hoặc nhấn <kbd style="background:#e2e8f0; padding:1px 6px; border-radius:4px;">Ctrl + V</kbd> để dán ảnh</div>
+            <div style="font-size:0.78rem; color:#64748b; margin-top:4px;">Hỗ trợ JPG, PNG, WebP (ảnh scan hoặc ảnh chụp điện thoại)</div>
+          </div>
+
+          <!-- BẢNG ĐIỀU KHIỂN THÔNG SỐ: TÁCH NỀN & RESIZE -->
+          <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap:16px;">
+            <!-- Khối 1: Cấu hình Tách nền -->
+            <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; padding:14px;">
+              <div style="font-weight:700; color:#0f172a; font-size:0.88rem; margin-bottom:10px; display:flex; align-items:center; justify-content:space-between;">
+                <span>🎨 Tùy Chọn Tách Nền &amp; Nét Chữ Ký</span>
+                <label style="font-size:0.78rem; font-weight:600; color:#2563eb; cursor:pointer; display:flex; align-items:center; gap:5px;">
+                  <input type="checkbox" id="sig-opt-enable-bg" checked onchange="sigReprocessActive()"> Bật tách nền
+                </label>
+              </div>
+              <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:10px;">
+                <div>
+                  <label style="display:block; font-size:0.76rem; font-weight:600; color:#475569; margin-bottom:4px;">Loại Nền Xuất:</label>
+                  <select id="sig-opt-bg-mode" class="tracker-select" onchange="sigReprocessActive()">
+                    <option value="white">⬜ Nền trắng (#FFFFFF)</option>
+                    <option value="transparent">🏁 Nền trong suốt (PNG)</option>
+                  </select>
+                </div>
+                <div>
+                  <label style="display:block; font-size:0.76rem; font-weight:600; color:#475569; margin-bottom:4px;">Màu Mực Chữ Ký:</label>
+                  <select id="sig-opt-ink-color" class="tracker-select" onchange="sigReprocessActive()">
+                    <option value="original">🖋️ Giữ nguyên màu gốc</option>
+                    <option value="blue">🔵 Xanh bút ký chuẩn</option>
+                    <option value="black">⚫ Đen sắc nét</option>
+                  </select>
+                </div>
+              </div>
+
+              <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:10px;">
+                <div>
+                  <label style="display:flex; justify-content:space-between; font-size:0.76rem; font-weight:600; color:#475569; margin-bottom:4px;">
+                    <span>Độ sạch nền:</span>
+                    <span id="sig-val-low" style="color:#2563eb;">0.08</span>
+                  </label>
+                  <input type="range" id="sig-opt-low" min="0.02" max="0.30" step="0.01" value="0.08" style="width:100%;" oninput="document.getElementById('sig-val-low').textContent=this.value; sigReprocessActive();">
+                </div>
+                <div>
+                  <label style="display:flex; justify-content:space-between; font-size:0.76rem; font-weight:600; color:#475569; margin-bottom:4px;">
+                    <span>Độ đậm nét bút:</span>
+                    <span id="sig-val-high" style="color:#2563eb;">0.35</span>
+                  </label>
+                  <input type="range" id="sig-opt-high" min="0.15" max="0.85" step="0.01" value="0.35" style="width:100%;" oninput="document.getElementById('sig-val-high').textContent=this.value; sigReprocessActive();">
+                </div>
+              </div>
+
+              <div style="display:flex; flex-wrap:wrap; gap:14px; align-items:center; font-size:0.8rem; color:#334155;">
+                <label style="display:flex; align-items:center; gap:5px; cursor:pointer;">
+                  <input type="checkbox" id="sig-opt-norm" checked onchange="sigReprocessActive()"> Khử bóng điện thoại / giấy vàng
+                </label>
+                <label style="display:flex; align-items:center; gap:5px; cursor:pointer;">
+                  <input type="checkbox" id="sig-opt-crop" checked onchange="sigReprocessActive()"> Tự cắt sát chữ ký
+                </label>
+                <label style="display:flex; align-items:center; gap:5px;">
+                  Lề (px):
+                  <input type="number" id="sig-opt-pad" value="10" min="0" max="100" style="width:54px; padding:3px 6px; border:1px solid #cbd5e1; border-radius:5px; font-size:0.8rem;" onchange="sigReprocessActive()">
+                </label>
+              </div>
+            </div>
+
+            <!-- Khối 2: Cấu hình Resize theo Pixel -->
+            <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; padding:14px;">
+              <div style="font-weight:700; color:#0f172a; font-size:0.88rem; margin-bottom:10px; display:flex; align-items:center; justify-content:space-between;">
+                <span>📐 Resize Kích Thước Theo Pixel</span>
+                <label style="font-size:0.78rem; font-weight:600; color:#2563eb; cursor:pointer; display:flex; align-items:center; gap:5px;">
+                  <input type="checkbox" id="sig-opt-enable-resize" checked onchange="sigReprocessActive()"> Bật Resize
+                </label>
+              </div>
+
+              <div style="display:grid; grid-template-columns: 1fr 1fr 1.4fr; gap:8px; margin-bottom:10px;">
+                <div>
+                  <label style="display:block; font-size:0.76rem; font-weight:600; color:#475569; margin-bottom:4px;">Rộng (Width px):</label>
+                  <input type="number" id="sig-opt-width" class="tracker-input" value="299" min="10" max="4000" oninput="sigReprocessActive()">
+                </div>
+                <div>
+                  <label style="display:block; font-size:0.76rem; font-weight:600; color:#475569; margin-bottom:4px;">Cao (Height px):</label>
+                  <input type="number" id="sig-opt-height" class="tracker-input" value="128" min="10" max="4000" oninput="sigReprocessActive()">
+                </div>
+                <div>
+                  <label style="display:block; font-size:0.76rem; font-weight:600; color:#475569; margin-bottom:4px;">Chế Độ Resize:</label>
+                  <select id="sig-opt-resize-mode" class="tracker-select" onchange="sigReprocessActive()">
+                    <option value="fit">Fit giữ tỷ lệ (căn giữa W×H)</option>
+                    <option value="stretch">Ép đúng W×H (Stretch)</option>
+                    <option value="by_width">Theo Rộng W (tự tính Cao)</option>
+                    <option value="by_height">Theo Cao H (tự tính Rộng)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div style="font-size:0.75rem; font-weight:600; color:#64748b; margin-bottom:6px;">Chọn nhanh kích thước phổ biến:</div>
+              <div style="display:flex; flex-wrap:wrap; gap:6px;">
+                <button type="button" class="btn btn-secondary" onclick="sigSetSize(299, 128)" style="padding:4px 9px; font-size:0.76rem;">299 × 128</button>
+                <button type="button" class="btn btn-secondary" onclick="sigSetSize(300, 150)" style="padding:4px 9px; font-size:0.76rem;">300 × 150</button>
+                <button type="button" class="btn btn-secondary" onclick="sigSetSize(250, 100)" style="padding:4px 9px; font-size:0.76rem;">250 × 100</button>
+                <button type="button" class="btn btn-secondary" onclick="sigSetSize(200, 80)" style="padding:4px 9px; font-size:0.76rem;">200 × 80</button>
+                <button type="button" class="btn btn-secondary" onclick="sigSetSize(150, 60)" style="padding:4px 9px; font-size:0.76rem;">150 × 60</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- DANH SÁCH FILE & XEM TRƯỚC TRƯỚC / SAU -->
+        <div class="tracker-cols-2" style="grid-template-columns: 280px 1fr;">
+          <!-- Danh sách file đã nạp -->
+          <div class="tracker-card" style="margin-bottom:0;">
+            <div class="tracker-title-box" style="margin-bottom:10px;">
+              <h2>📁 Danh Sách Ảnh (<span id="sig-list-count">0</span>)</h2>
+            </div>
+            <div id="sig-file-list" class="ranking-box" style="max-height:420px;">
+              <div style="padding:20px; text-align:center; color:#94a3b8; font-size:0.82rem;">Chưa có ảnh nào. Hãy chọn hoặc dán ảnh (Ctrl+V).</div>
+            </div>
+          </div>
+
+          <!-- Khung so sánh Trước / Sau -->
+          <div class="tracker-card" style="margin-bottom:0;">
+            <div class="tracker-header-box" style="margin-bottom:12px; padding-bottom:10px;">
+              <div class="tracker-title-box">
+                <h2>🔍 Xem Trước Kết Quả (Trước &amp; Sau Khi Xử Lý)</h2>
+                <p id="sig-preview-info">Chưa chọn ảnh xem trước</p>
+              </div>
+            </div>
+            <div style="display:grid; grid-template-columns: 1fr 1fr; gap:14px;">
+              <div style="border:1px solid #e2e8f0; border-radius:10px; padding:12px; background:#f8fafc; text-align:center;">
+                <div style="font-size:0.78rem; font-weight:700; color:#475569; margin-bottom:8px;">ẢNH GỐC <span id="sig-orig-dim" style="font-weight:500; color:#64748b;"></span></div>
+                <div style="min-height:220px; display:flex; align-items:center; justify-content:center; background:#ffffff; border:1px dashed #cbd5e1; border-radius:8px; padding:8px; overflow:hidden;">
+                  <img id="sig-preview-orig" src="" alt="" style="max-width:100%; max-height:260px; display:none; object-fit:contain;">
+                  <span id="sig-orig-empty" style="color:#94a3b8; font-size:0.82rem;">Chưa có ảnh</span>
+                </div>
+              </div>
+              <div style="border:1px solid #bfdbfe; border-radius:10px; padding:12px; background:#eff6ff; text-align:center;">
+                <div style="font-size:0.78rem; font-weight:700; color:#1d4ed8; margin-bottom:8px;">SAU TÁCH NỀN &amp; RESIZE <span id="sig-out-dim" style="font-weight:600; color:#047857;"></span></div>
+                <div id="sig-out-stage" style="min-height:220px; display:flex; align-items:center; justify-content:center; background:#ffffff; border:1px solid #93c5fd; border-radius:8px; padding:8px; overflow:hidden;">
+                  <img id="sig-preview-out" src="" alt="" style="max-width:100%; max-height:260px; display:none; object-fit:contain;">
+                  <span id="sig-out-empty" style="color:#94a3b8; font-size:0.82rem;">Chưa có kết quả</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
           </div>
   </div>
 
@@ -6788,6 +6970,7 @@ function handleRequest(e) {
       13: { badge: 'CHECK KHOA PHÒNG BHYT', title: '⚡ Câu Lệnh Check Khoa, Phòng Bảo Hiểm ─ Tự Động Thêm Dấu Phẩy & Điền Mảng Hồ Sơ SQL' },
       15: { badge: 'DANH BẠ', title: '📱 Tra Cứu Danh Bạ Nhân Viên ─ Danh bạ 47 Khoa/Phòng & 1.020 Cán bộ' },
       16: { badge: 'MẠNG NỘI BỘ', title: '🌐 Tra Cứu Thông Tin Mạng Nội Bộ ─ Bảng Quy Hoạch 30 Dải IP & VLAN Chi Tiết' },
+      17: { badge: 'TÁCH NỀN & RESIZE', title: '✍️ Tách Nền & Resize Chữ Ký ─ Làm Sạch Nền Trắng / Trong Suốt & Đổi Kích Thước Pixel' },
     };
 
     const UNLOCK_PASSWORD = "8889";
@@ -7055,6 +7238,8 @@ function handleRequest(e) {
           initDanhBaModule();
         } else if (taskId === 16 && typeof initNetworkLookupModule === 'function') {
           initNetworkLookupModule();
+        } else if (taskId === 17 && typeof initSignatureToolModule === 'function') {
+          initSignatureToolModule();
         }
       } catch (err) {
         console.error('Lỗi khởi tạo module task ' + taskId, err);
@@ -11725,6 +11910,441 @@ ORDER BY t.ord;`;
       const a = document.createElement('a');
       a.href = url;
       a.download = 'Quy_hoach_IP_VLAN_BVDK_BacNinh2.csv';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
+
+    /* ============================================================
+       TÁCH NỀN & RESIZE CHỮ KÝ THEO PIXEL (HTML5 CANVAS)
+       ============================================================ */
+    let sigItems = [];
+    let sigActiveIndex = -1;
+    let sigPasteBound = false;
+
+    function initSignatureToolModule() {
+      if (!sigPasteBound) {
+        sigPasteBound = true;
+        window.addEventListener('paste', (e) => {
+          const page = document.getElementById('page-task-17');
+          if (!page || !page.classList.contains('active')) return;
+          const items = (e.clipboardData && e.clipboardData.items) ? e.clipboardData.items : [];
+          const files = [];
+          for (let i = 0; i < items.length; i++) {
+            if (items[i].type && items[i].type.indexOf('image/') === 0) {
+              const f = items[i].getAsFile();
+              if (f) files.push(f);
+            }
+          }
+          if (files.length > 0) {
+            e.preventDefault();
+            sigHandleFiles(files);
+          }
+        });
+      }
+      sigRenderList();
+    }
+
+    function sigSetSize(w, h) {
+      const wEl = document.getElementById('sig-opt-width');
+      const hEl = document.getElementById('sig-opt-height');
+      const enEl = document.getElementById('sig-opt-enable-resize');
+      if (enEl) enEl.checked = true;
+      if (wEl) wEl.value = w;
+      if (hEl) hEl.value = h;
+      sigReprocessActive();
+    }
+
+    function sigHandleDrop(e) {
+      e.preventDefault();
+      const dz = document.getElementById('sig-drop-zone');
+      if (dz) {
+        dz.style.borderColor = '#cbd5e1';
+        dz.style.background = '#f8fafc';
+      }
+      if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+        sigHandleFiles(e.dataTransfer.files);
+      }
+    }
+
+    function sigHandleFiles(fileList) {
+      const files = Array.from(fileList || []).filter(f => f && f.type && f.type.startsWith('image/'));
+      if (files.length === 0) return;
+
+      files.forEach((file, idx) => {
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          const img = new Image();
+          img.onload = () => {
+            const baseName = (file.name || ('chu_ky_' + (sigItems.length + 1))).replace(/\\.[^.]+$/, '');
+            const item = {
+              id: Date.now() + '_' + Math.random().toString(36).slice(2, 7),
+              name: baseName + '.png',
+              origSrc: ev.target.result,
+              img: img,
+              origW: img.naturalWidth,
+              origH: img.naturalHeight,
+              outDataUrl: '',
+              outW: 0,
+              outH: 0
+            };
+            sigItems.push(item);
+            if (sigActiveIndex === -1 || idx === files.length - 1) {
+              sigActiveIndex = sigItems.length - 1;
+            }
+            sigProcessItem(item);
+            sigRenderList();
+            sigShowPreview(sigActiveIndex);
+          };
+          img.src = ev.target.result;
+        };
+        reader.readAsDataURL(file);
+      });
+      const inp = document.getElementById('sig-file-input');
+      if (inp) inp.value = '';
+    }
+
+    function sigGetOptions() {
+      return {
+        enableBg: document.getElementById('sig-opt-enable-bg')?.checked ?? true,
+        bgMode: document.getElementById('sig-opt-bg-mode')?.value || 'white',
+        inkColor: document.getElementById('sig-opt-ink-color')?.value || 'original',
+        tLow: parseFloat(document.getElementById('sig-opt-low')?.value || '0.08'),
+        tHigh: parseFloat(document.getElementById('sig-opt-high')?.value || '0.35'),
+        normalize: document.getElementById('sig-opt-norm')?.checked ?? true,
+        autoCrop: document.getElementById('sig-opt-crop')?.checked ?? true,
+        padding: Math.max(0, parseInt(document.getElementById('sig-opt-pad')?.value || '10', 10) || 0),
+        enableResize: document.getElementById('sig-opt-enable-resize')?.checked ?? true,
+        targetW: Math.max(10, parseInt(document.getElementById('sig-opt-width')?.value || '299', 10) || 299),
+        targetH: Math.max(10, parseInt(document.getElementById('sig-opt-height')?.value || '128', 10) || 128),
+        resizeMode: document.getElementById('sig-opt-resize-mode')?.value || 'fit'
+      };
+    }
+
+    function sigEstimateBackgroundPlane(data, w, h) {
+      const scale = 8;
+      const sw = Math.max(1, Math.ceil(w / scale));
+      const sh = Math.max(1, Math.ceil(h / scale));
+      const smallR = new Float32Array(sw * sh);
+      const smallG = new Float32Array(sw * sh);
+      const smallB = new Float32Array(sw * sh);
+      const counts = new Int32Array(sw * sh);
+
+      for (let y = 0; y < h; y++) {
+        const sy = Math.min(sh - 1, Math.floor(y / scale));
+        for (let x = 0; x < w; x++) {
+          const sx = Math.min(sw - 1, Math.floor(x / scale));
+          const p = (y * w + x) * 4;
+          const lum = 0.299 * data[p] + 0.587 * data[p + 1] + 0.114 * data[p + 2];
+          if (lum > 140) {
+            const si = sy * sw + sx;
+            smallR[si] += data[p];
+            smallG[si] += data[p + 1];
+            smallB[si] += data[p + 2];
+            counts[si]++;
+          }
+        }
+      }
+      for (let i = 0; i < sw * sh; i++) {
+        if (counts[i] > 0) {
+          smallR[i] /= counts[i];
+          smallG[i] /= counts[i];
+          smallB[i] /= counts[i];
+        } else {
+          smallR[i] = 250;
+          smallG[i] = 250;
+          smallB[i] = 250;
+        }
+      }
+
+      // Smooth 5x5 box pass on downsampled plane
+      const outR = new Float32Array(sw * sh);
+      const outG = new Float32Array(sw * sh);
+      const outB = new Float32Array(sw * sh);
+      for (let y = 0; y < sh; y++) {
+        for (let x = 0; x < sw; x++) {
+          let sr = 0, sg = 0, sb = 0, cnt = 0;
+          for (let dy = -2; dy <= 2; dy++) {
+            const yy = Math.min(sh - 1, Math.max(0, y + dy));
+            for (let dx = -2; dx <= 2; dx++) {
+              const xx = Math.min(sw - 1, Math.max(0, x + dx));
+              const idx = yy * sw + xx;
+              sr += smallR[idx]; sg += smallG[idx]; sb += smallB[idx]; cnt++;
+            }
+          }
+          const oi = y * sw + x;
+          outR[oi] = sr / cnt; outG[oi] = sg / cnt; outB[oi] = sb / cnt;
+        }
+      }
+      return { sw, sh, scale, r: outR, g: outG, b: outB };
+    }
+
+    function sigProcessItem(item) {
+      if (!item || !item.img) return;
+      const opt = sigGetOptions();
+      const w = item.origW;
+      const h = item.origH;
+
+      const workCanvas = document.createElement('canvas');
+      workCanvas.width = w;
+      workCanvas.height = h;
+      const wCtx = workCanvas.getContext('2d', { willReadFrequently: true });
+      wCtx.drawImage(item.img, 0, 0, w, h);
+
+      let cropX = 0, cropY = 0, cropW = w, cropH = h;
+
+      if (opt.enableBg) {
+        const imgData = wCtx.getImageData(0, 0, w, h);
+        const d = imgData.data;
+        const bgPlane = opt.normalize ? sigEstimateBackgroundPlane(d, w, h) : null;
+        const span = Math.max(0.03, opt.tHigh - opt.tLow);
+
+        let minX = w, minY = h, maxX = -1, maxY = -1;
+
+        for (let y = 0; y < h; y++) {
+          const sy = bgPlane ? Math.min(bgPlane.sh - 1, Math.floor(y / bgPlane.scale)) : 0;
+          for (let x = 0; x < w; x++) {
+            const p = (y * w + x) * 4;
+            let r = d[p], g = d[p + 1], b = d[p + 2];
+            const origA = d[p + 3] / 255;
+
+            if (bgPlane) {
+              const si = sy * bgPlane.sw + Math.min(bgPlane.sw - 1, Math.floor(x / bgPlane.scale));
+              r = Math.min(255, (r / Math.max(40, bgPlane.r[si])) * 255);
+              g = Math.min(255, (g / Math.max(40, bgPlane.g[si])) * 255);
+              b = Math.min(255, (b / Math.max(40, bgPlane.b[si])) * 255);
+            }
+
+            const inkDensity = (1 - Math.min(r, g, b) / 255) * origA;
+            let alpha = (inkDensity - opt.tLow) / span;
+            if (alpha < 0) alpha = 0;
+            if (alpha > 1) alpha = 1;
+
+            if (alpha > 0.05) {
+              if (x < minX) minX = x;
+              if (y < minY) minY = y;
+              if (x > maxX) maxX = x;
+              if (y > maxY) maxY = y;
+            }
+
+            let outR, outG, outB;
+            if (opt.inkColor === 'blue') {
+              outR = 24; outG = 58; outB = 154;
+            } else if (opt.inkColor === 'black') {
+              outR = 15; outG = 23; outB = 42;
+            } else {
+              const denom = Math.max(alpha, 0.18);
+              outR = Math.min(255, Math.max(0, (r - (1 - alpha) * 255) / denom));
+              outG = Math.min(255, Math.max(0, (g - (1 - alpha) * 255) / denom));
+              outB = Math.min(255, Math.max(0, (b - (1 - alpha) * 255) / denom));
+            }
+
+            if (opt.bgMode === 'white') {
+              d[p]     = Math.round(alpha * outR + (1 - alpha) * 255);
+              d[p + 1] = Math.round(alpha * outG + (1 - alpha) * 255);
+              d[p + 2] = Math.round(alpha * outB + (1 - alpha) * 255);
+              d[p + 3] = 255;
+            } else {
+              d[p]     = Math.round(outR);
+              d[p + 1] = Math.round(outG);
+              d[p + 2] = Math.round(outB);
+              d[p + 3] = Math.round(alpha * 255);
+            }
+          }
+        }
+        wCtx.putImageData(imgData, 0, 0);
+
+        if (opt.autoCrop && maxX >= minX && maxY >= minY) {
+          cropX = Math.max(0, minX - opt.padding);
+          cropY = Math.max(0, minY - opt.padding);
+          const right = Math.min(w, maxX + 1 + opt.padding);
+          const bottom = Math.min(h, maxY + 1 + opt.padding);
+          cropW = Math.max(1, right - cropX);
+          cropH = Math.max(1, bottom - cropY);
+        }
+      }
+
+      // Compute output dimensions & draw onto final canvas
+      let finalW = cropW;
+      let finalH = cropH;
+      let drawX = 0, drawY = 0, drawW = cropW, drawH = cropH;
+
+      if (opt.enableResize) {
+        if (opt.resizeMode === 'stretch') {
+          finalW = opt.targetW;
+          finalH = opt.targetH;
+          drawW = finalW;
+          drawH = finalH;
+        } else if (opt.resizeMode === 'by_width') {
+          finalW = opt.targetW;
+          finalH = Math.max(1, Math.round((cropH / cropW) * finalW));
+          drawW = finalW;
+          drawH = finalH;
+        } else if (opt.resizeMode === 'by_height') {
+          finalH = opt.targetH;
+          finalW = Math.max(1, Math.round((cropW / cropH) * finalH));
+          drawW = finalW;
+          drawH = finalH;
+        } else {
+          // fit (preserve aspect ratio & center inside W x H)
+          finalW = opt.targetW;
+          finalH = opt.targetH;
+          const scale = Math.min(finalW / cropW, finalH / cropH);
+          drawW = Math.max(1, Math.round(cropW * scale));
+          drawH = Math.max(1, Math.round(cropH * scale));
+          drawX = Math.floor((finalW - drawW) / 2);
+          drawY = Math.floor((finalH - drawH) / 2);
+        }
+      }
+
+      const outCanvas = document.createElement('canvas');
+      outCanvas.width = finalW;
+      outCanvas.height = finalH;
+      const oCtx = outCanvas.getContext('2d');
+      oCtx.imageSmoothingEnabled = true;
+      oCtx.imageSmoothingQuality = 'high';
+      if (opt.bgMode === 'white') {
+        oCtx.fillStyle = '#FFFFFF';
+        oCtx.fillRect(0, 0, finalW, finalH);
+      }
+      oCtx.drawImage(workCanvas, cropX, cropY, cropW, cropH, drawX, drawY, drawW, drawH);
+
+      item.outDataUrl = outCanvas.toDataURL('image/png');
+      item.outW = finalW;
+      item.outH = finalH;
+    }
+
+    let _sigReprocessTimer = null;
+    function sigReprocessActive() {
+      if (_sigReprocessTimer) clearTimeout(_sigReprocessTimer);
+      _sigReprocessTimer = setTimeout(() => {
+        sigItems.forEach(item => sigProcessItem(item));
+        sigRenderList();
+        if (sigActiveIndex >= 0 && sigActiveIndex < sigItems.length) {
+          sigShowPreview(sigActiveIndex);
+        }
+      }, 60);
+    }
+
+    function sigRenderList() {
+      const listEl = document.getElementById('sig-file-list');
+      const countEl = document.getElementById('sig-list-count');
+      const btnCur = document.getElementById('btn-sig-download-current');
+      const btnZip = document.getElementById('btn-sig-download-zip');
+      if (countEl) countEl.textContent = sigItems.length;
+      if (btnCur) btnCur.disabled = sigItems.length === 0;
+      if (btnZip) btnZip.disabled = sigItems.length === 0;
+      if (!listEl) return;
+
+      if (sigItems.length === 0) {
+        listEl.innerHTML = '<div style="padding:20px; text-align:center; color:#94a3b8; font-size:0.82rem;">Chưa có ảnh nào. Hãy chọn hoặc dán ảnh (Ctrl+V).</div>';
+        return;
+      }
+
+      listEl.innerHTML = sigItems.map((it, idx) => `
+        <div class="ranking-item" onclick="sigShowPreview(${idx})" style="${idx === sigActiveIndex ? 'background:#eff6ff; border-color:#93c5fd;' : ''}">
+          <div class="ranking-name" style="font-size:0.8rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">
+            <span>✍️</span>
+            <span title="${it.name}">${it.name}</span>
+          </div>
+          <span class="ranking-count-badge" style="font-size:0.72rem; white-space:nowrap;">${it.outW}×${it.outH}</span>
+        </div>
+      `).join('');
+    }
+
+    function sigShowPreview(idx) {
+      if (idx < 0 || idx >= sigItems.length) return;
+      sigActiveIndex = idx;
+      const it = sigItems[idx];
+      const opt = sigGetOptions();
+
+      const origImg = document.getElementById('sig-preview-orig');
+      const outImg = document.getElementById('sig-preview-out');
+      const origEmpty = document.getElementById('sig-orig-empty');
+      const outEmpty = document.getElementById('sig-out-empty');
+      const origDim = document.getElementById('sig-orig-dim');
+      const outDim = document.getElementById('sig-out-dim');
+      const infoEl = document.getElementById('sig-preview-info');
+      const stageEl = document.getElementById('sig-out-stage');
+
+      if (origImg) { origImg.src = it.origSrc; origImg.style.display = 'block'; }
+      if (origEmpty) origEmpty.style.display = 'none';
+      if (outImg) { outImg.src = it.outDataUrl; outImg.style.display = 'block'; }
+      if (outEmpty) outEmpty.style.display = 'none';
+      if (origDim) origDim.textContent = `(${it.origW} × ${it.origH} px)`;
+      if (outDim) outDim.textContent = `(${it.outW} × ${it.outH} px)`;
+      if (infoEl) infoEl.textContent = `File: ${it.name} • Gốc ${it.origW}×${it.origH} px ➔ Xuất ${it.outW}×${it.outH} px`;
+      if (stageEl) {
+        if (opt.bgMode === 'transparent') {
+          stageEl.style.backgroundImage = 'linear-gradient(45deg, #e2e8f0 25%, transparent 25%), linear-gradient(-45deg, #e2e8f0 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #e2e8f0 75%), linear-gradient(-45deg, transparent 75%, #e2e8f0 75%)';
+          stageEl.style.backgroundSize = '16px 16px';
+          stageEl.style.backgroundPosition = '0 0, 0 8px, 8px -8px, -8px 0';
+        } else {
+          stageEl.style.backgroundImage = 'none';
+          stageEl.style.backgroundColor = '#ffffff';
+        }
+      }
+      sigRenderList();
+    }
+
+    function sigClearAll() {
+      sigItems = [];
+      sigActiveIndex = -1;
+      const origImg = document.getElementById('sig-preview-orig');
+      const outImg = document.getElementById('sig-preview-out');
+      const origEmpty = document.getElementById('sig-orig-empty');
+      const outEmpty = document.getElementById('sig-out-empty');
+      const origDim = document.getElementById('sig-orig-dim');
+      const outDim = document.getElementById('sig-out-dim');
+      const infoEl = document.getElementById('sig-preview-info');
+      if (origImg) { origImg.src = ''; origImg.style.display = 'none'; }
+      if (outImg) { outImg.src = ''; outImg.style.display = 'none'; }
+      if (origEmpty) origEmpty.style.display = 'inline';
+      if (outEmpty) outEmpty.style.display = 'inline';
+      if (origDim) origDim.textContent = '';
+      if (outDim) outDim.textContent = '';
+      if (infoEl) infoEl.textContent = 'Chưa chọn ảnh xem trước';
+      sigRenderList();
+    }
+
+    function sigDownloadCurrent() {
+      if (sigActiveIndex < 0 || sigActiveIndex >= sigItems.length) return;
+      const it = sigItems[sigActiveIndex];
+      const a = document.createElement('a');
+      a.href = it.outDataUrl;
+      a.download = it.name;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+    }
+
+    async function sigDownloadAllZip() {
+      if (sigItems.length === 0) return;
+      if (typeof JSZip === 'undefined') {
+        sigItems.forEach((it, i) => {
+          setTimeout(() => {
+            const a = document.createElement('a');
+            a.href = it.outDataUrl;
+            a.download = it.name;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+          }, i * 150);
+        });
+        return;
+      }
+      const zip = new JSZip();
+      sigItems.forEach((it, idx) => {
+        const base64 = (it.outDataUrl || '').split(',')[1] || '';
+        const fname = it.name || (`chu_ky_${idx + 1}.png`);
+        zip.file(fname, base64, { base64: true });
+      });
+      const blob = await zip.generateAsync({ type: 'blob' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'Chu_ky_da_tach_nen_resize.zip';
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
